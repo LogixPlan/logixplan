@@ -1,0 +1,14 @@
+{
+  "name": "RoboSynth.UnityTools.Editor",
+  "rootNamespace": "RoboSynth.UnityTools.Editor",
+  "references": ["RoboSynth.UnityTools", "Unity.Robotics.UrdfImporter", "Unity.EditorCoroutines.Editor"],
+  "includePlatforms": ["Editor"],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

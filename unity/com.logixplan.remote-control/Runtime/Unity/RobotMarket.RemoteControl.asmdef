@@ -1,0 +1,17 @@
+{
+  "name": "RobotMarket.RemoteControl",
+  "rootNamespace": "RobotMarket.RemoteControl.Unity",
+  "references": [],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "Newtonsoft.Json.dll",
+    "RobotMarket.RemoteControl.Core.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

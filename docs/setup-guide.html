@@ -1,0 +1,514 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LogixPlan Setup Guide</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+  /* Layout: sticky left nav + single reading column; dark-industrial identity, IBM Plex, amber accent */
+  :root{
+    --bg:#f5f6f8; --panel:#ffffff; --panel-2:#eef1f4; --fg:#1b2026; --muted:#5c6773;
+    --line:#d8dde3; --accent:#c8781e; --accent-soft:#f6e6d2;
+    --note:#1f6feb; --note-soft:#e4edfb; --warn:#b5541a; --warn-soft:#f8e7d8;
+    --ok:#1f8a4c; --ok-soft:#e1f2e8; --code-bg:#0f141a; --code-fg:#e8edf2; --code-tok:#f0b45f;
+    --font:"IBM Plex Sans",system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+    --mono:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+    --bg:#0e1116; --panel:#161b22; --panel-2:#1c232c; --fg:#e7edf3; --muted:#9aa7b4;
+    --line:#2a323c; --accent:#f0a94e; --accent-soft:#2a2113;
+    --note:#6ea8ff; --note-soft:#182536; --warn:#f0a94e; --warn-soft:#2c2112;
+    --ok:#56d08a; --ok-soft:#13261b; --code-bg:#0a0d11; --code-fg:#e8edf2; --code-tok:#f0b45f;
+    color-scheme:dark;
+  }}
+  :root[data-theme="dark"]{
+    --bg:#0e1116; --panel:#161b22; --panel-2:#1c232c; --fg:#e7edf3; --muted:#9aa7b4;
+    --line:#2a323c; --accent:#f0a94e; --accent-soft:#2a2113;
+    --note:#6ea8ff; --note-soft:#182536; --warn:#f0a94e; --warn-soft:#2c2112;
+    --ok:#56d08a; --ok-soft:#13261b; --code-bg:#0a0d11; --code-fg:#e8edf2; --code-tok:#f0b45f;
+    color-scheme:dark;
+  }
+
+  *{box-sizing:border-box}
+  body{background:var(--bg);color:var(--fg);font-family:var(--font);line-height:1.6;
+    font-size:16px;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1180px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));
+    padding-right:max(16px,env(safe-area-inset-right,0px))}
+
+  /* header band */
+  header.top{border-bottom:1px solid var(--line);background:
+    linear-gradient(180deg,var(--panel),var(--bg));}
+  .top .wrap{padding-block:26px 22px;display:flex;align-items:flex-start;gap:18px;flex-wrap:wrap}
+  .brand{display:flex;align-items:center;gap:14px;min-width:0}
+  .logo{flex:none;width:44px;height:44px;border-radius:10px;background:var(--accent);
+    display:grid;place-items:center;color:#1b1206;font-family:var(--mono);font-weight:600;font-size:20px}
+  h1{font-family:var(--mono);font-weight:600;font-size:clamp(1.3rem,3.6vw,1.9rem);margin:0;letter-spacing:-.01em;
+    text-wrap:balance}
+  .sub{color:var(--muted);margin:.25rem 0 0;font-size:.95rem}
+  .top-actions{margin-left:auto;display:flex;gap:10px;align-items:center}
+  .pill{font-family:var(--mono);font-size:.72rem;letter-spacing:.03em;text-transform:uppercase;
+    color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:5px 11px;background:var(--panel)}
+  .tbtn{font-family:var(--mono);font-size:.75rem;cursor:pointer;border:1px solid var(--line);
+    background:var(--panel);color:var(--fg);border-radius:8px;padding:7px 11px}
+  .tbtn:hover{border-color:var(--accent)}
+
+  /* layout */
+  .layout{display:grid;grid-template-columns:232px minmax(0,1fr);gap:40px;align-items:start;
+    padding-block:34px 72px}
+  nav.toc{position:sticky;top:16px;align-self:start;font-size:.9rem}
+  nav.toc .lbl{font-family:var(--mono);font-size:.68rem;letter-spacing:.09em;text-transform:uppercase;
+    color:var(--muted);margin:0 0 10px;padding-left:12px}
+  nav.toc a{display:block;color:var(--muted);text-decoration:none;padding:6px 12px;border-left:2px solid transparent;
+    border-radius:0 6px 6px 0;line-height:1.3}
+  nav.toc a:hover{color:var(--fg);background:var(--panel)}
+  nav.toc a.active{color:var(--accent);border-left-color:var(--accent);background:var(--panel);font-weight:500}
+
+  main{min-width:0}
+  section{scroll-margin-top:16px;margin-bottom:46px}
+  .eyebrow{font-family:var(--mono);font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);
+    margin:0 0 6px}
+  h2{font-size:clamp(1.25rem,3vw,1.6rem);margin:0 0 .5rem;letter-spacing:-.01em;text-wrap:balance;
+    padding-bottom:.4rem;border-bottom:1px solid var(--line)}
+  h3{font-size:1.08rem;margin:1.8rem 0 .5rem}
+  p{margin:.6rem 0}
+  .lead{font-size:1.05rem;color:var(--fg)}
+  a.inline{color:var(--accent);text-decoration:underline;text-underline-offset:2px}
+  strong{font-weight:600}
+  ul,ol{margin:.6rem 0;padding-left:1.25rem}
+  li{margin:.3rem 0}
+  code{font-family:var(--mono);font-size:.86em;background:var(--panel-2);border:1px solid var(--line);
+    border-radius:5px;padding:1px 6px;word-break:break-word}
+
+  /* two-column intro cards */
+  .cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:18px 0}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 18px 16px}
+  .card .tag{font-family:var(--mono);font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+  .card h4{margin:.3rem 0 .4rem;font-size:1.05rem}
+  .card p{margin:.2rem 0;color:var(--muted);font-size:.92rem}
+  .card .who{margin-top:10px;font-size:.82rem;color:var(--fg);border-top:1px dashed var(--line);padding-top:9px}
+
+  /* steps */
+  ol.steps{list-style:none;padding:0;margin:14px 0;counter-reset:s}
+  ol.steps>li{counter-increment:s;position:relative;padding:4px 0 18px 46px;border-left:2px solid var(--line);
+    margin-left:16px}
+  ol.steps>li:last-child{border-left-color:transparent;padding-bottom:0}
+  ol.steps>li::before{content:counter(s);position:absolute;left:-17px;top:0;width:32px;height:32px;border-radius:50%;
+    background:var(--accent);color:#1b1206;display:grid;place-items:center;font-family:var(--mono);font-weight:600;
+    font-size:.95rem}
+  ol.steps>li h3{margin:.1rem 0 .3rem;font-size:1.02rem}
+  ol.steps>li p{margin:.3rem 0;color:var(--muted)}
+  ol.steps>li p.plain{color:var(--fg)}
+
+  /* code block */
+  pre{background:var(--code-bg);color:var(--code-fg);border-radius:10px;padding:14px 16px;overflow-x:auto;
+    font-family:var(--mono);font-size:.85rem;line-height:1.55;border:1px solid #000;margin:.8rem 0}
+  pre .c{color:#7d8a98}.pre .p{color:var(--code-tok)}
+  pre b{color:var(--code-tok);font-weight:400}
+
+  /* callouts */
+  .note{border:1px solid var(--line);border-left:3px solid var(--note);background:var(--note-soft);
+    border-radius:8px;padding:12px 14px;margin:14px 0;font-size:.92rem}
+  .note.warn{border-left-color:var(--warn);background:var(--warn-soft)}
+  .note.tip{border-left-color:var(--ok);background:var(--ok-soft)}
+  .note .k{font-family:var(--mono);font-size:.7rem;letter-spacing:.07em;text-transform:uppercase;display:block;
+    margin-bottom:3px;color:var(--muted)}
+
+  /* tables */
+  .tbl{overflow-x:auto;border:1px solid var(--line);border-radius:10px;margin:14px 0}
+  table{border-collapse:collapse;width:100%;font-size:.9rem;min-width:420px}
+  th,td{text-align:left;padding:10px 13px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-family:var(--mono);font-size:.74rem;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);
+    background:var(--panel-2);position:sticky;top:0}
+  tr:last-child td{border-bottom:none}
+  td code{white-space:nowrap}
+  td.mono,.nums{font-variant-numeric:tabular-nums}
+
+  .flow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);
+    border-radius:10px;padding:14px 16px;margin:14px 0;font-family:var(--mono);font-size:.84rem}
+  .flow .n{background:var(--panel-2);border:1px solid var(--line);border-radius:7px;padding:6px 10px}
+  .flow .arw{color:var(--accent);font-weight:700}
+
+  footer{border-top:1px solid var(--line);color:var(--muted);font-size:.85rem}
+  footer .wrap{padding-block:22px 34px}
+
+  @media (max-width:860px){
+    .layout{grid-template-columns:1fr;gap:0;padding-block:24px 56px}
+    nav.toc{position:static;margin-bottom:26px;border:1px solid var(--line);border-radius:10px;padding:14px;
+      background:var(--panel)}
+    nav.toc a{border-left:none;padding:5px 8px}
+    nav.toc a.active{border-left:none}
+    .cards{grid-template-columns:1fr}
+  }
+  @media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <div class="logo">LP</div>
+      <div>
+        <h1>LogixPlan Setup Guide</h1>
+        <p class="sub">Installing and configuring the Robotic Toolbox and the Unity packages, end to end.</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span class="pill">Unity 6000.5.7f1</span>
+      <button class="tbtn" id="theme" type="button" aria-label="Toggle theme">Theme</button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap layout">
+  <nav class="toc" aria-label="Contents">
+    <p class="lbl">On this page</p>
+    <a href="#overview">Overview</a>
+    <a href="#prereq">Prerequisites</a>
+    <a href="#toolbox">1 · Install the Toolbox</a>
+    <a href="#unity">2 · Install Unity packages</a>
+    <a href="#connect">3 · Connect Unity</a>
+    <a href="#config">4 · Configuration</a>
+    <a href="#verify">5 · Verify</a>
+    <a href="#uninstall">Uninstall</a>
+    <a href="#trouble">Troubleshooting</a>
+  </nav>
+
+  <main>
+    <section id="overview">
+      <p class="eyebrow">Overview</p>
+      <h2>What you install, and for whom</h2>
+      <p class="lead">A working setup has two parts that are installed separately. The <strong>Robotic Toolbox</strong>
+        is the desktop application an operator runs; the <strong>Unity packages</strong> are what a Unity developer
+        adds to their project so a robot in a scene can be driven by the Toolbox.</p>
+      <div class="cards">
+        <div class="card">
+          <span class="tag">Part 1 — Windows app</span>
+          <h4>Robotic Toolbox</h4>
+          <p>A self-contained zip with a private Python, the compiled controller, and a demo robot. Installed with
+            <code>install.cmd</code>, no admin rights or internet needed.</p>
+          <p class="who"><strong>For:</strong> the person who drives and programs robots.</p>
+        </div>
+        <div class="card">
+          <span class="tag">Part 2 — Unity packages</span>
+          <h4>Unity packages (.tgz)</h4>
+          <p>Two UPM tarballs added through Unity's Package Manager (URDF Importer, then Remote Control). They add the
+            robot components and the <em>LogixPlan</em> menus. The same files work on Windows, macOS and Linux.</p>
+          <p class="who"><strong>For:</strong> the Unity developer building the scene.</p>
+        </div>
+      </div>
+      <div class="flow" aria-label="How the pieces connect">
+        <span class="n">Robotic Toolbox</span><span class="arw">&rarr;</span>
+        <span class="n">ws:// &middot; mqtt://</span><span class="arw">&rarr;</span>
+        <span class="n">Unity robot</span>
+      </div>
+      <p>The Toolbox is the <strong>controller</strong>: you start it first, then the robot connects to it. They talk
+        over one connector (WebSocket by default, or MQTT), chosen in configuration.</p>
+    </section>
+
+    <section id="prereq">
+      <p class="eyebrow">Before you start</p>
+      <h2>Prerequisites</h2>
+      <div class="tbl">
+        <table>
+          <thead><tr><th>Need</th><th>Detail</th></tr></thead>
+          <tbody>
+            <tr><td>Windows 10 / 11 (64-bit)</td><td>For the Robotic Toolbox app. No administrator rights required.</td></tr>
+            <tr><td>Unity <code>6000.5.7f1</code></td><td>Unity 6. The packages are built and tested against this exact version.</td></tr>
+            <tr><td>Internet (first time only)</td><td>Unity fetches two registry dependencies — Newtonsoft Json and
+              Editor Coroutines — the first time you add the packages.</td></tr>
+            <tr><td>The release files</td><td><code>LogixPlan-RoboticToolbox-&lt;version&gt;-win64.zip</code> and the two
+              Unity <code>.tgz</code> tarballs (URDF Importer + Remote Control).</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note tip"><span class="k">Order</span>Install the <strong>Toolbox first</strong>, then the Unity
+        packages, then point Unity at the Toolbox. Each part works on its own, but connecting them needs both.</div>
+    </section>
+
+    <section id="toolbox">
+      <p class="eyebrow">Part 1</p>
+      <h2>Install the Robotic Toolbox (Windows)</h2>
+      <ol class="steps">
+        <li>
+          <h3>Unzip the release</h3>
+          <p class="plain">Extract <code>LogixPlan-RoboticToolbox-&lt;version&gt;-win64.zip</code> to any folder. It
+            contains <code>install.cmd</code>, the installer scripts, a private Python, the compiled wheels, the demo
+            robot and the docs (<code>INSTALL.txt</code> explains the contents).</p>
+        </li>
+        <li>
+          <h3>Run the installer</h3>
+          <p class="plain">Double-click <code>install.cmd</code> (or run it from a terminal). It installs entirely
+            offline into your user profile — no admin prompt.</p>
+          <pre><span class="c">:: from the unzipped folder</span>
+install.cmd</pre>
+        </li>
+        <li>
+          <h3>What the installer does</h3>
+          <p>Per user, driven by <code>installer\install.ps1</code>:</p>
+          <ol>
+            <li>Unpacks the private Python into
+              <code>%LOCALAPPDATA%\Programs\LogixPlan\RoboticToolbox\python</code> and checks its version.</li>
+            <li>Installs the wheels with <code>pip --no-index</code> (offline).</li>
+            <li>Copies <code>robot\</code>, <code>examples\</code> and the documentation.</li>
+            <li>Sets up the configuration (see below) and the <code>RC_CONFIG_DIR</code> environment variable.</li>
+            <li>Adds Start-menu and desktop shortcuts (Robotic Toolbox, Demo robot, Fake robot, Uninstall) and a
+              <em>Settings &rsaquo; Apps</em> entry.</li>
+            <li>Verifies that the installed modules are the compiled ones.</li>
+          </ol>
+        </li>
+        <li>
+          <h3>Installer options (optional)</h3>
+          <p>Pass any of these to <code>install.cmd</code> to override the defaults:</p>
+          <div class="tbl"><table>
+            <thead><tr><th>Option</th><th>Effect</th></tr></thead>
+            <tbody>
+              <tr><td><code>-InstallDir</code></td><td>Where the app is installed.</td></tr>
+              <tr><td><code>-ConfigDir</code></td><td>Where <code>remote_control.json</code> lives (sets <code>RC_CONFIG_DIR</code>).</td></tr>
+              <tr><td><code>-DataDir</code></td><td>Where robot data (poses, tasks, chats) is kept.</td></tr>
+              <tr><td class="mono"><code>-Port</code></td><td>The WebSocket port robots connect to (default <span class="nums">8765</span>).</td></tr>
+              <tr><td><code>-Online</code></td><td>Download Python from nuget.org instead of using the bundled copy.</td></tr>
+              <tr><td><code>-NoShortcuts -NoRegister</code></td><td>Install without touching shortcuts, Settings or
+                <code>RC_CONFIG_DIR</code> — for trying it on a development PC.</td></tr>
+            </tbody>
+          </table></div>
+        </li>
+      </ol>
+      <div class="note"><span class="k">Config location</span>If <code>RC_CONFIG_DIR</code> is already set, the config
+        goes there; otherwise it goes in <code>%LOCALAPPDATA%\LogixPlan\config</code>. A new
+        <code>remote_control.json</code> uses WebSocket on port <span class="nums">8765</span> with data under
+        <code>Documents\LogixPlan\data</code>; an existing file keeps its settings.</div>
+    </section>
+
+    <section id="unity">
+      <p class="eyebrow">Part 2</p>
+      <h2>Install the Unity packages</h2>
+      <p>Open your Unity project (or a new Unity 6 project) and add <strong>two</strong> packages, <strong>in this
+        order</strong> — the second needs the first.</p>
+      <div class="note"><span class="k">Prerequisite</span>The <strong>URDF Importer</strong> (Unity Technologies'
+        package) is a one-time prerequisite — install it <em>first</em>. You can use the tarball below, or add it from
+        Unity's git URL: <code>https://github.com/Unity-Technologies/URDF-Importer.git?path=/com.unity.robotics.urdf-importer</code>.</div>
+      <div class="tbl"><table>
+        <thead><tr><th>#</th><th>Package</th><th>Adds</th></tr></thead>
+        <tbody>
+          <tr><td class="nums">1</td><td><code>com.unity.robotics.urdf-importer-&lt;ver&gt;.tgz</code></td><td><strong>URDF Importer</strong> (prerequisite) — import a robot from a URDF file.</td></tr>
+          <tr><td class="nums">2</td><td><code>com.logixplan.remote-control-&lt;ver&gt;.tgz</code></td><td><strong>LogixPlan Remote Control</strong> (<strong>all platforms</strong>: one file for Unity on Windows, macOS and Linux) — the robot client, the Robotic Toolbox menus, and the URDF-import + robot-jog tools. Its <strong>Core</strong> ships as a compiled DLL; the rest is editable C#. Version matches the Toolbox.</td></tr>
+        </tbody>
+      </table></div>
+      <h3>How to add each one</h3>
+      <ol class="steps">
+        <li><h3>Open the Package Manager</h3><p class="plain"><strong>Window &rsaquo; Package Manager</strong>.</p></li>
+        <li><h3>Add from tarball</h3><p class="plain">Click the <strong>+</strong> button (top-left) &rsaquo;
+          <strong>Add package from tarball…</strong>, pick the <code>.tgz</code>, and wait for Unity to import and
+          compile.</p></li>
+        <li><h3>Both, in order</h3><p class="plain">URDF Importer first, then Remote Control. Unity fetches the
+          registry dependencies itself, so the machine needs internet the first time.</p></li>
+      </ol>
+      <h3>What appears in the menu bar</h3>
+      <div class="tbl"><table>
+        <thead><tr><th>Menu</th><th>Does</th></tr></thead>
+        <tbody>
+          <tr><td><code>LogixPlan &rsaquo; Robotic Toolbox</code> (Open, Settings…, Locate…)</td><td>Open / configure / locate the Toolbox app</td></tr>
+          <tr><td><code>LogixPlan &rsaquo; Remote Control</code> / <code>Samples</code></td><td>Remote Control helpers and sample scenes</td></tr>
+          <tr><td><code>LogixPlan &rsaquo; URDF Import</code></td><td>One-click URDF robot import</td></tr>
+          <tr><td><code>LogixPlan &rsaquo; Robot Jog Panel</code></td><td>Jog an imported robot's joints</td></tr>
+        </tbody>
+      </table></div>
+      <div class="note tip"><span class="k">Cross-platform</span>These packages are the same on Windows, macOS and
+        Linux — the obfuscated Core is a platform-independent managed DLL, so there is nothing per-OS to build.</div>
+    </section>
+
+    <section id="connect">
+      <p class="eyebrow">Part 3</p>
+      <h2>Connect Unity to the Toolbox</h2>
+      <p>The Unity menus start the Toolbox you installed in Part 1. Point Unity at it once, then open it.</p>
+      <ol class="steps">
+        <li>
+          <h3>Locate the Toolbox</h3>
+          <p class="plain"><strong>LogixPlan &rsaquo; Robotic Toolbox &rsaquo; Locate the Robotic Toolbox…</strong>
+            and select the installed Python launcher:</p>
+          <pre>%LOCALAPPDATA%\Programs\LogixPlan\RoboticToolbox\python\<b>pythonw.exe</b></pre>
+        </li>
+        <li>
+          <h3>Open the Toolbox</h3>
+          <p class="plain"><strong>LogixPlan &rsaquo; Robotic Toolbox &rsaquo; Open Robotic Toolbox</strong>. Unity
+            passes its <code>RC_CONFIG_DIR</code> on, so both sides read the same configuration. The Toolbox runs once
+            per config; opening it again brings the existing window to the front.</p>
+        </li>
+        <li>
+          <h3>Add a robot to the scene</h3>
+          <p class="plain">For your own robot, add the <strong>LogixPlan Client</strong> component
+            (<code>RemoteControlRobot</code>) to the root <code>ArticulationBody</code>. For mobile robots, switch on
+            <em>Mobile Base &rsaquo; Drive</em>; it finds the wheel joints by name.</p>
+        </li>
+      </ol>
+    </section>
+
+    <section id="config">
+      <p class="eyebrow">Part 4</p>
+      <h2>Configuration</h2>
+      <p>Everything — the Toolbox, Python robots and Unity robots — reads <strong>one</strong> file,
+        <code>remote_control.json</code>, from the folder named by <code>RC_CONFIG_DIR</code>. Edit it directly, or use
+        <strong>File &rsaquo; Settings…</strong> (Ctrl+,) in the Toolbox, which shows the same values as a form.</p>
+
+      <h3>Connection</h3>
+      <p>How the Toolbox and robots talk. Changes take effect when the Toolbox restarts.</p>
+      <div class="tbl"><table>
+        <thead><tr><th>Field</th><th>Meaning</th></tr></thead>
+        <tbody>
+          <tr><td>Type</td><td><code>websocket</code> (default), <code>mqtt</code> or <code>ros2</code>.</td></tr>
+          <tr><td>Host</td><td>Where robots connect (WebSocket).</td></tr>
+          <tr><td class="mono">Port</td><td>The Toolbox's port for robots — default <span class="nums">8765</span> (WebSocket).</td></tr>
+          <tr><td>Path</td><td>The WebSocket path, e.g. <code>/motion</code>.</td></tr>
+          <tr><td>Listen on</td><td><code>0.0.0.0</code> for every network, <code>127.0.0.1</code> for this computer only.</td></tr>
+          <tr><td>TLS</td><td>Encrypted connection (<code>wss://</code>).</td></tr>
+          <tr><td>Retry after / at most after (s)</td><td>First and longest wait before a robot reconnects.</td></tr>
+        </tbody>
+      </table></div>
+      <div class="note"><span class="k">MQTT instead of WebSocket</span>Set Type to <code>mqtt</code> and use a URL like
+        <code>mqtt://[user:pass@]broker:1883/rc</code> (<code>mqtts://</code> for TLS). Both sides connect out to the
+        broker, so robots and the Toolbox can sit behind different routers.</div>
+
+      <h3>General &amp; Toolbox</h3>
+      <div class="tbl"><table>
+        <thead><tr><th>Field</th><th>Meaning</th></tr></thead>
+        <tbody>
+          <tr><td>Data folder</td><td>Where projects, poses, tasks, snapshots and chats are kept.</td></tr>
+          <tr><td>User name</td><td>The <em>user</em> scope of the action library (empty = your login name).</td></tr>
+          <tr><td>Python program</td><td>The Toolbox's <code>pythonw.exe</code> — what Unity's menu starts.</td></tr>
+          <tr><td>Arguments / Working folder</td><td>e.g. <code>-m robotic_toolbox</code>, and where it starts.</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3>Heartbeat &amp; Planner</h3>
+      <div class="tbl"><table>
+        <thead><tr><th>Field</th><th>Meaning</th></tr></thead>
+        <tbody>
+          <tr><td>Heartbeat interval (s)</td><td>How often the Toolbox and a robot check on each other.</td></tr>
+          <tr><td>Heartbeat timeout (s)</td><td>A robot not heard from this long is marked offline.</td></tr>
+          <tr><td>Planner host</td><td>The external motion-planner endpoint for other programs.</td></tr>
+          <tr><td class="mono">Planner port</td><td>Port for that endpoint; <span class="nums">0</span> turns it off.</td></tr>
+        </tbody>
+      </table></div>
+
+      <h3>Language model <span style="color:var(--muted);font-weight:400;font-size:.82em">— required for Chat</span></h3>
+      <div class="note warn"><span class="k">Required for Chat</span>The <strong>Chat</strong> assistant and the
+        Write-with-AI task and action tools only work once a language-model connection is set. Without it, Chat cannot
+        answer and task-writing is unavailable — the rest of the Toolbox (jog, poses, motion, drive) still works.</div>
+      <p>Set it under <strong>File &rsaquo; Settings &rsaquo; Language model</strong> (applies immediately). Run a local
+        model or a hosted one:</p>
+      <ol class="steps">
+        <li><h3>Choose a provider</h3><p class="plain"><code>lmstudio</code> for a local LM Studio server, or
+          <code>openai-compatible</code> for any OpenAI-style endpoint (OpenRouter, Ollama, llama.cpp, vLLM …).</p></li>
+        <li><h3>Enter the server URL</h3><p class="plain">e.g. <code>http://127.0.0.1:1234/v1</code> (LM Studio) or
+          <code>https://openrouter.ai/api/v1</code> (OpenRouter).</p></li>
+        <li><h3>Add the API key</h3><p class="plain">For a hosted provider, paste its API key. A local server usually
+          needs none.</p></li>
+        <li><h3>Test and pick a model</h3><p class="plain">Use <strong>Test LLM</strong> to confirm the connection,
+          then choose a model from the model picker (empty uses the model already loaded in LM Studio).</p></li>
+      </ol>
+      <div class="tbl"><table>
+        <thead><tr><th>Field</th><th>Meaning</th></tr></thead>
+        <tbody>
+          <tr><td>Provider</td><td><code>lmstudio</code> / <code>openai-compatible</code> — LM Studio, Ollama,
+            llama.cpp, OpenRouter and the like.</td></tr>
+          <tr><td>Server URL</td><td>e.g. <code>http://127.0.0.1:1234/v1</code>, or an OpenAI-compatible endpoint.</td></tr>
+          <tr><td>API key</td><td>For hosted providers (e.g. OpenRouter). Stored in <code>remote_control.json</code>.</td></tr>
+          <tr><td>Model</td><td>Empty uses the model loaded in LM Studio; otherwise the chosen model id.</td></tr>
+          <tr><td>Temperature / Max tokens / Timeout</td><td>Reply randomness (0–1), longest reply, and time allowed.</td></tr>
+        </tbody>
+      </table></div>
+      <div class="note tip"><span class="k">Let Chat set things up</span>Once the language model is connected, open the
+        <strong>Chat</strong> tab and ask it for help. It knows the Toolbox's settings, the robot, the scene, and your
+        actions and tasks, and can walk you through the rest of the configuration — and change settings for you.</div>
+      <div class="note warn"><span class="k">Keep it private</span><code>remote_control.json</code> can hold an API
+        key. Treat it as a secret — don't commit it to version control or share it.</div>
+
+      <h3>Advanced groups</h3>
+      <p>The Settings window has further groups you rarely need to change: <strong>Display</strong> (chat font size),
+        <strong>Speech</strong> (microphone, speech thresholds, transcription server and model),
+        <strong>Arm planner</strong> and <strong>Base path planner</strong> (RRT-Connect by default, or OMPL / a custom
+        service). Each field is explained inline in the Settings form.</p>
+    </section>
+
+    <section id="verify">
+      <p class="eyebrow">Part 5</p>
+      <h2>Verify it works</h2>
+      <ol class="steps">
+        <li><h3>Start the Toolbox</h3><p class="plain">From the Start menu, or Unity's
+          <em>Open Robotic Toolbox</em>. It is the controller, so it must be running first.</p></li>
+        <li><h3>Start a robot</h3><p class="plain">Press <strong>Play</strong> in Unity with a robot in the scene, or
+          run <em>Demo robot (Unity)</em> / <em>Fake robot (demo)</em> from the Start menu.</p></li>
+        <li><h3>Confirm the connection</h3><p class="plain">The robot should show as <strong>connected</strong> in the
+          Toolbox. Jog a joint or run <em>Home</em> — the robot should move.</p></li>
+      </ol>
+      <div class="note"><span class="k">Firewall</span>On first start, Windows Firewall may ask about Python listening
+        on the network. <em>Allow</em> is only needed for robots running on other computers.</div>
+    </section>
+
+    <section id="uninstall">
+      <p class="eyebrow">Removing it</p>
+      <h2>Uninstall</h2>
+      <p><strong>Robotic Toolbox:</strong> use the <em>Uninstall</em> shortcut or the <em>Settings &rsaquo; Apps</em>
+        entry (<code>uninstall.cmd</code>). It refuses to run while the Toolbox or a robot from the install folder is
+        running, and it keeps your config and data unless you pass <code>-RemoveData</code>.</p>
+      <p><strong>Unity packages:</strong> <em>Window &rsaquo; Package Manager</em>, select the package, and choose
+        <strong>Remove</strong>. To update instead, add the newer <code>.tgz</code> the same way — it replaces the
+        installed version.</p>
+    </section>
+
+    <section id="trouble">
+      <p class="eyebrow">If something's off</p>
+      <h2>Troubleshooting</h2>
+      <div class="tbl"><table>
+        <thead><tr><th>Symptom</th><th>Fix</th></tr></thead>
+        <tbody>
+          <tr><td>Robot never connects</td><td>Start the Toolbox <em>before</em> the robot. Check the Connection Type,
+            Host and Port match on both sides, and that the firewall allowed Python.</td></tr>
+          <tr><td>Unity menus missing after import</td><td>Let Unity finish compiling (watch the Console for errors).
+            Confirm both packages imported, in order (URDF Importer first).</td></tr>
+          <tr><td>Package import needs internet</td><td>The first import pulls Newtonsoft Json and Editor Coroutines
+            from the registry — connect once, then it's cached.</td></tr>
+          <tr><td>"Open Robotic Toolbox" does nothing</td><td>Run <em>Locate the Robotic Toolbox…</em> and point it at
+            the installed <code>python\pythonw.exe</code>.</td></tr>
+          <tr><td>Wrong / old Toolbox version</td><td>The release runs only on the Python version it was built with;
+            reinstall from the matching zip rather than mixing installs.</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+  </main>
+</div>
+
+<footer><div class="wrap">LogixPlan Robotic Toolbox &amp; RoboSynth Unity packages — setup, installation and
+  configuration reference.</div></footer>
+
+<script>
+  // theme toggle (per-viewer convenience)
+  (function(){
+    var root=document.documentElement, btn=document.getElementById('theme');
+    try{var s=localStorage.getItem('lp-theme'); if(s)root.setAttribute('data-theme',s);}catch(e){}
+    btn&&btn.addEventListener('click',function(){
+      var cur=root.getAttribute('data-theme');
+      var dark=cur? cur==='dark' : matchMedia('(prefers-color-scheme:dark)').matches;
+      var next=dark?'light':'dark';
+      root.setAttribute('data-theme',next);
+      try{localStorage.setItem('lp-theme',next);}catch(e){}
+    });
+  })();
+  // scrollspy for the TOC
+  (function(){
+    var links=[].slice.call(document.querySelectorAll('nav.toc a'));
+    var map={}; links.forEach(function(a){map[a.getAttribute('href').slice(1)]=a;});
+    var secs=[].slice.call(document.querySelectorAll('main section'));
+    var obs=new IntersectionObserver(function(es){
+      es.forEach(function(e){ if(e.isIntersecting){
+        links.forEach(function(a){a.classList.remove('active');});
+        var a=map[e.target.id]; if(a)a.classList.add('active');
+      }});
+    },{rootMargin:'-10% 0px -75% 0px',threshold:0});
+    secs.forEach(function(s){obs.observe(s);});
+  })();
+</script>
+</body>
+</html>
