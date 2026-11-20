@@ -13,7 +13,7 @@ Get the files from the [latest release](../../../releases/latest).
 | | `LogixPlan-RoboticToolbox-0.5.1-ubuntu24.04-x86_64.tar.gz` | Ubuntu 24.04 or later, 64-bit Intel / AMD |
 | **Unity packages**, for every platform | `com.unity.robotics.urdf-importer-0.5.2-preview.tgz` | Unity's URDF Importer (install first) |
 | | `com.logixplan.remote-control-0.5.1.tgz` | LogixPlan Remote Control: one package for Unity on Windows, macOS and Linux |
-| **Sample project** (optional) | `LogixPlan-Samples-0.5.1.zip` | Two ready-made Unity scenes with their robot data |
+| **Sample project** (optional) | `LogixPlan-Samples-0.5.1.zip` | Four ready-made Unity scenes with their robot data |
 | **Setup guide** | `setup-guide.html` | Everything below, in more detail |
 
 `SHA256SUMS.txt` in the release lists the checksum of every file.
@@ -79,17 +79,19 @@ with this option the Toolbox hands it the focus while the robot moves.
 
 ## Sample project
 
-`LogixPlan-Samples-0.5.1.zip` holds a small Unity project, **LogixPlan Samples** (Unity 6000.5 or later), with two
+`LogixPlan-Samples-0.5.1.zip` holds a small Unity project, **LogixPlan Samples** (Unity 6000.5 or later), with four
 scenes, and the robot data the Toolbox uses for them (taught poses, tasks, routes):
 
 - **simultaneous_motions**: two mobile two-arm robots working at the same time
 - **collision_avoidance**: collision-free planning with two robots
+- **box_cutting_robify**: two arms, two tools: cut a box open and carry it (task `cut_and_carry`)
+- **put_on_conveyor** (in `Assets`): put 3 boxes on the conveyor (task `put_3_boxes_on_conveyor`)
 
 1. Unzip it. Open `LogixPlan Samples` in Unity and install the two Unity packages (step 2). Until they are
    installed Unity reports compile errors; if it offers Safe Mode, choose **Ignore**.
 2. In the Toolbox, **File ▸ Settings ▸ Data folder**: choose the unzipped `data` folder (or copy
    `data/LogixPlan Samples` into the data folder you already use).
-3. Open a scene in `Assets/Scenes`, then press **Play**.
+3. Open a scene (listed above), then press **Play**.
 
 ## System requirements
 
