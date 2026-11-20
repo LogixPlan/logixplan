@@ -4,7 +4,11 @@
 
 <!-- THE VIDEO GOES HERE: edit this file on github.com, delete the GIF line below, and drag
      logixplan-reel-720p.mp4 into its place; GitHub inserts a link that plays as a video. -->
-![LogixPlan demo](media/demo.gif)
+
+
+https://github.com/user-attachments/assets/1e87c449-2d54-4c45-ac20-7d15d7f95845
+
+
 
 **Videos:** [All four in one, full quality (2½ min)](../../releases/latest/download/LogixPlan-demo-all-0.5.1.mp4) ·
 [Chat: pick a box](../../releases/latest/download/LogixPlan-demo-0.5.1.mp4) ·
