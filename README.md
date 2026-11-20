@@ -2,10 +2,11 @@
 
 **Tell a robot what to do, in plain words. LogixPlan plans it and does it.**
 
-<!-- the demo clip: media/demo.gif (loops on this page); the full video is linked below it -->
+<!-- THE VIDEO GOES HERE: edit this file on github.com, delete the GIF line below, and drag
+     logixplan-reel-720p.mp4 into its place; GitHub inserts a link that plays as a video. -->
 ![LogixPlan demo](media/demo.gif)
 
-**Videos:** [All four in one (2½ min)](../../releases/latest/download/LogixPlan-demo-all-0.5.1.mp4) ·
+**Videos:** [All four in one, full quality (2½ min)](../../releases/latest/download/LogixPlan-demo-all-0.5.1.mp4) ·
 [Chat: pick a box](../../releases/latest/download/LogixPlan-demo-0.5.1.mp4) ·
 [A task: 3 boxes onto the conveyor](../../releases/latest/download/LogixPlan-demo-move-3-boxes-0.5.1.mp4) ·
 [Two arms, two tools: cut and carry a box](../../releases/latest/download/LogixPlan-demo-two-arms-box-cutting-0.5.1.mp4) ·
