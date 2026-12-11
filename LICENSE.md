@@ -1,8 +1,5 @@
 # LogixPlan software license (trial)
 
-> **DRAFT — to be reviewed by LogicFlow Solutions before publishing.** This text is a placeholder that states the
-> intent (proprietary, evaluation only); it has not been reviewed by a lawyer.
-
 Copyright © 2026 LogicFlow Solutions. All rights reserved.
 
 The LogixPlan Robotic Toolbox, the LogixPlan Remote Control Unity package, the demo robot, the demo projects and the sample project
