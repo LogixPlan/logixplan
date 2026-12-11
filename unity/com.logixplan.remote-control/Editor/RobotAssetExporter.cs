@@ -1,4 +1,4 @@
-// Menu: LogixPlan → Remote Control → Export Robot as Asset…
+// Menu: LogixPlan → Export Robot as Asset…
 //
 // Select a robot in the scene (the object with LogixPlan Client) and export it for other projects and scenes:
 //   1. a prefab of the robot as it is now - joints, LogixPlan Client (with its mobile base), Grasp Attach, cameras …
@@ -25,7 +25,7 @@ namespace RobotMarket.RemoteControl.Editor
 {
     public static class RobotAssetExporter
     {
-        const string Menu = "LogixPlan/Remote Control/Export Robot as Asset…";
+        const string Menu = "LogixPlan/Export Robot as Asset…";
         const string Title = "Export Robot as Asset";
         // the Toolbox's files for a robot: <data_dir>/<project>/<stage>/<robot>/<name>.json → the key that holds it
         static readonly (string file, string[] keys)[] SetupFiles =
@@ -38,7 +38,7 @@ namespace RobotMarket.RemoteControl.Editor
         [MenuItem(Menu, true)]
         static bool Validate() => Selected() != null;
 
-        [MenuItem(Menu, false, 40)]
+        [MenuItem(Menu, false, 42)]
         static void Export()
         {
             var robot = Selected();

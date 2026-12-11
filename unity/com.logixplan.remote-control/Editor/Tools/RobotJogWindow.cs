@@ -4,7 +4,7 @@ using UnityEngine;
 
 public class RobotJogWindow : EditorWindow
 {
-    [MenuItem("LogixPlan/Robot Jog Panel")]
+    [MenuItem("LogixPlan/Robot Jog Panel", false, 40)]
     public static void ShowWindow() => GetWindow<RobotJogWindow>("Robot Jog");
 
     private struct JointInfo

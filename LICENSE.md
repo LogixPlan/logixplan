@@ -5,11 +5,11 @@
 
 Copyright © 2026 LogicFlow Solutions. All rights reserved.
 
-The LogixPlan Robotic Toolbox, the LogixPlan Remote Control Unity package, the demo robot and the sample project
+The LogixPlan Robotic Toolbox, the LogixPlan Remote Control Unity package, the demo robot, the demo projects and the sample project
 ("the Software") are proprietary software of LogicFlow Solutions. They are not open source.
 
 1. **Evaluation.** You may install and use this trial version of the Software free of charge, for evaluation, until
-   it expires (version 0.5.1: February 1, 2027). Any other use needs a license from LogicFlow Solutions.
+   it expires (version 0.5.2: March 1, 2027). Any other use needs a license from LogicFlow Solutions.
 2. **Restrictions.** You may not sell, rent, sublicense or redistribute the Software, and you may not reverse
    engineer, decompile or disassemble it, except as the law allows despite this restriction.
 3. **Your work.** Scenes, robots, tasks and other data you create with the Software are yours.

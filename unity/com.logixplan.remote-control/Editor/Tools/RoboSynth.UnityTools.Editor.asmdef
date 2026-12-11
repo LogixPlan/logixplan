@@ -1,7 +1,7 @@
 {
   "name": "RoboSynth.UnityTools.Editor",
   "rootNamespace": "RoboSynth.UnityTools.Editor",
-  "references": ["RoboSynth.UnityTools", "Unity.Robotics.UrdfImporter", "Unity.EditorCoroutines.Editor"],
+  "references": ["RoboSynth.UnityTools", "Unity.Robotics.UrdfImporter", "Unity.EditorCoroutines.Editor", "RobotMarket.RemoteControl"],
   "includePlatforms": ["Editor"],
   "excludePlatforms": [],
   "allowUnsafeCode": false,

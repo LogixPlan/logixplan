@@ -23,16 +23,16 @@ namespace RoboSynth.UnityTools.Editor
         // Menu: LogixPlan → URDF Import. The URDF Importer's own items stay where the package puts them
         // (Assets → Import Robot from Selected URDF file, GameObject → 3D Object → URDF Model); the shortcut below
         // runs the first one so all robot import is in one place.
-        [MenuItem("LogixPlan/URDF Import/Import Selected URDF File (URDF Importer)", false, 1)]
+        [MenuItem("LogixPlan/Advanced/Import URDF (Unity URDF Importer, selected file)", false, 67)]
         private static void ImportSelectedUrdf() =>
             EditorApplication.ExecuteMenuItem("Assets/Import Robot from Selected URDF file");
 
-        [MenuItem("LogixPlan/URDF Import/Import Selected URDF File (URDF Importer)", true)]
+        [MenuItem("LogixPlan/Advanced/Import URDF (Unity URDF Importer, selected file)", true)]
         private static bool ImportSelectedUrdfValid() =>
             Selection.activeObject != null &&
             AssetDatabase.GetAssetPath(Selection.activeObject).EndsWith(".urdf", StringComparison.OrdinalIgnoreCase);
 
-        [MenuItem("LogixPlan/URDF Import/Debug - Test All Joints", false, 100)]
+        [MenuItem("LogixPlan/Advanced/Debug - Test All Joints", false, 65)]
         private static void TestAllJoints()
         {
             if (!Application.isPlaying) { Debug.LogError("Enter Play mode first."); return; }
@@ -51,7 +51,7 @@ namespace RoboSynth.UnityTools.Editor
             }
         }
 
-        [MenuItem("LogixPlan/URDF Import/One-Click Robot Import...", false, 0)]
+        [MenuItem("LogixPlan/Import URDF…", false, 20)]
         private static void Open()
         {
             string lastFolder = EditorPrefs.GetString(LastFolderPrefKey, Application.dataPath);
@@ -62,12 +62,21 @@ namespace RoboSynth.UnityTools.Editor
                 return;
 
             EditorPrefs.SetString(LastFolderPrefKey, Path.GetDirectoryName(sourcePath));
+            ImportFile(sourcePath);
+        }
 
+        /// <summary>
+        /// Imports a URDF (or xacro) into the open scene, as the menu does after its file dialog. `onDone` gets the
+        /// robot's root GameObject when it is built and fixed up, or null if the import failed - so a script can
+        /// import several robots one after the other (Omniverse scene builder).
+        /// </summary>
+        public static void ImportFile(string sourcePath, Action<GameObject> onDone = null)
+        {
             var window = CreateInstance<OneClickUrdfImporter>();
-            window.titleContent = new GUIContent("One-Click Robot Import");
+            window.titleContent = new GUIContent("Import URDF");
             window.minSize = new Vector2(440, 120);
             window.ShowUtility();
-            EditorCoroutineUtility.StartCoroutine(window.Run(sourcePath), window);
+            EditorCoroutineUtility.StartCoroutine(window.Run(sourcePath, onDone), window);
         }
 
         private string status = "Starting...";
@@ -81,7 +90,7 @@ namespace RoboSynth.UnityTools.Editor
             EditorGUILayout.LabelField(status, style);
         }
 
-        private IEnumerator Run(string sourcePath)
+        private IEnumerator Run(string sourcePath, Action<GameObject> onDone = null)
         {
             status = "Locating ROS package root...";
             Repaint();
@@ -100,6 +109,7 @@ namespace RoboSynth.UnityTools.Editor
 
             string stagedSourcePath = Path.Combine(stagingRoot, Path.GetFileName(sourcePath));
             File.Copy(sourcePath, stagedSourcePath, true);
+            StageRelativeMeshes(sourcePath, stagingRoot);     // meshes the URDF names relative to itself (no ROS package)
 
             string stagedPackageDir = null;
             string packageName = null;
@@ -115,6 +125,9 @@ namespace RoboSynth.UnityTools.Editor
             if (Directory.Exists(importFolderAbs))
                 Directory.Delete(importFolderAbs, true);
             Directory.CreateDirectory(importFolderAbs);
+            string stagedRelative = Path.Combine(stagingRoot, RelativeMeshFolder);
+            if (Directory.Exists(stagedRelative))
+                CopyDirectory(stagedRelative, importFolderAbs);
 
             string flatUrdfAbsPath;
             bool isXacro = string.Equals(Path.GetExtension(sourcePath), ".xacro", StringComparison.OrdinalIgnoreCase);
@@ -131,6 +144,7 @@ namespace RoboSynth.UnityTools.Editor
                     status = "xacro failed:\n" + error;
                     Debug.LogError("[OneClickUrdfImporter] xacro failed: " + error);
                     Directory.Delete(stagingRoot, true);
+                    onDone?.Invoke(null);
                     yield break;
                 }
 
@@ -204,6 +218,7 @@ namespace RoboSynth.UnityTools.Editor
                     failed = true;
                     status = "Import failed:\n" + e.Message;
                     Debug.LogError("[OneClickUrdfImporter] Robot import failed: " + e);
+                    onDone?.Invoke(null);
                     yield break;
                 }
 
@@ -245,8 +260,37 @@ namespace RoboSynth.UnityTools.Editor
             Repaint();
             Debug.Log($"[OneClickUrdfImporter] Imported robot from {relativeUrdfPath}");
 
+            onDone?.Invoke(robotRoot);
             yield return new EditorWaitForSeconds(1.2f);
             Close();
+        }
+
+        private const string RelativeMeshFolder = "_relative_meshes";
+
+        /// <summary>
+        /// A URDF without a ROS package (converters write meshes/foo.stl next to the .urdf) names its meshes relative to
+        /// itself. Copies those files, with their relative paths, into stagingRoot/_relative_meshes: staged before the
+        /// import folder is cleared (the URDF may sit inside it), then copied next to the imported URDF.
+        /// </summary>
+        private static void StageRelativeMeshes(string urdfPath, string stagingRoot)
+        {
+            string text;
+            try { text = File.ReadAllText(urdfPath); }
+            catch (Exception) { return; }
+            string sourceDir = Path.GetDirectoryName(urdfPath);
+            foreach (System.Text.RegularExpressions.Match m in
+                     System.Text.RegularExpressions.Regex.Matches(text, @"filename\s*=\s*""([^""]+)"""))
+            {
+                string rel = m.Groups[1].Value;
+                if (rel.Contains("://") || Path.IsPathRooted(rel) || rel.Contains(".."))
+                    continue;                                    // package:// and file:// are handled elsewhere
+                string from = Path.Combine(sourceDir, rel);
+                if (!File.Exists(from))
+                    continue;
+                string to = Path.Combine(stagingRoot, RelativeMeshFolder, rel);
+                Directory.CreateDirectory(Path.GetDirectoryName(to));
+                File.Copy(from, to, true);
+            }
         }
 
         private const float JointStiffness  = 10000f;
@@ -379,7 +423,7 @@ namespace RoboSynth.UnityTools.Editor
         }
 
         // For a robot already in the scene that came out pink (imported before this repair existed).
-        [MenuItem("LogixPlan/URDF Import/Fix Pink Materials (Selection)", false, 20)]
+        [MenuItem("LogixPlan/Fix Pink Materials (Selection)", false, 22)]
         private static void FixPinkMaterialsOfSelection()
         {
             foreach (var go in Selection.gameObjects)
@@ -387,7 +431,7 @@ namespace RoboSynth.UnityTools.Editor
             AssetDatabase.SaveAssets();
         }
 
-        [MenuItem("LogixPlan/URDF Import/Fix Pink Materials (Selection)", true)]
+        [MenuItem("LogixPlan/Fix Pink Materials (Selection)", true)]
         private static bool FixPinkMaterialsOfSelectionValid() => Selection.gameObjects.Length > 0;
 
         // STL prefabs carry no material (the URDF Importer's default-material lookup fails under URP/HDRP) and

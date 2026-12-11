@@ -1,4 +1,5 @@
-// Ctrl+click on an object in the Scene view creates a Remote Control target on its surface (Edit and Play mode).
+// Ctrl+click on an object in the Scene view creates a Remote Control target on its surface (Edit and Play mode);
+// Ctrl+Shift+click puts the arm's TCP there instead (the Toolbox saves it; "Show chain and TCP" must be on).
 // In Edit mode it is an ordinary scene object (Undo works, it is saved with the scene).
 
 using UnityEditor;
@@ -23,6 +24,12 @@ namespace RobotMarket.RemoteControl.Editor
             if (!RemoteControlTarget.Pick(ray, out var point, out var normal, out var hitObject)) return;
 
             var robot = Object.FindAnyObjectByType<RemoteControlRobot>();
+            if (e.shift)                                            // Ctrl+Shift+click: the TCP goes there (no target)
+            {
+                if (robot != null) robot.SetTcpAt(point, hitObject.name);
+                e.Use();
+                return;
+            }
             bool attach = robot != null ? robot.attachNewTargets : RemoteControlTarget.AttachNewTargets;
             var rotation = robot != null
                 ? robot.ClickTargetRotation(point, normal, view.camera.transform.forward)

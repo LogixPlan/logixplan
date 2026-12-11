@@ -1,5 +1,6 @@
-// Menu: LogixPlan → Robotic Toolbox → Open Robotic Toolbox, → Settings… (the Toolbox's Settings window alone), and
-// → Locate the Robotic Toolbox… (say where it is). Starts the LogixPlan Robotic Toolbox named in the "toolbox" section
+// Menu: LogixPlan → Open Robotic Toolbox, → Robotic Toolbox Settings… (the Toolbox's Settings window alone), → About LogixPlan… (the
+// Toolbox's About dialog with this package's version), and
+// → Advanced → Locate the Robotic Toolbox… (say where it is). Starts the LogixPlan Robotic Toolbox named in the "toolbox" section
 // of %RC_CONFIG_DIR%\remote_control.json:
 //
 //     "toolbox": { "command": "C:\\...\\RoboticToolbox\\python\\pythonw.exe",
@@ -28,20 +29,44 @@ namespace RobotMarket.RemoteControl.Editor
         const string StartErrorEnv = "RC_START_ERROR";
         const double StartupWatch = 15.0;     // s: ending within this long with an error is a failed start
 
-        [MenuItem("LogixPlan/Robotic Toolbox/Open Robotic Toolbox", priority = 0)]
+        [MenuItem("LogixPlan/Open Robotic Toolbox", priority = 0)]
         public static void Open() => Start("");
 
         // remote_control.json in the Toolbox's Settings window, on its own (no robots connect to it): the one place
         // to edit what this Editor and the Toolbox share - the connection, where the Toolbox is
-        [MenuItem("LogixPlan/Robotic Toolbox/Settings…", priority = 1)]
+        [MenuItem("LogixPlan/Robotic Toolbox Settings…", priority = 1)]
         public static void Settings() => Start(" --settings");
 
-        [MenuItem("LogixPlan/Robotic Toolbox/Locate the Robotic Toolbox…", priority = 2)]
+        // the Toolbox's own About dialog (the one under its Help menu), which also says the version of this LogixPlan package (the GUI in
+        // Unity): asked of the running Toolbox by a request file in the config folder - one that is not running is started, and shows it
+        [MenuItem("LogixPlan/About LogixPlan…", priority = 2)]
+        public static void About()
+        {
+            try
+            {
+                var folder = UnityGuiInfo.ConfigFolder();
+                if (!string.IsNullOrEmpty(folder) && Directory.Exists(folder))
+                {
+                    var request = new JObject
+                    {
+                        ["command"] = "about",
+                        ["unity_version"] = RobotMarket.RemoteControl.Unity.LogixPlanVersion.Package,
+                        ["project"] = UnityEngine.Application.productName,
+                        ["time"] = System.DateTimeOffset.UtcNow.ToUnixTimeSeconds(),
+                    };
+                    File.WriteAllText(Path.Combine(folder, "toolbox_request.json"), request.ToString(Formatting.None));
+                }
+            }
+            catch (System.Exception) { }
+            Start("");
+        }
+
+        [MenuItem("LogixPlan/Advanced/Locate the Robotic Toolbox…", priority = 64)]
         public static void LocateMenu()
         {
             if (!ReadConfig(out var configPath, out _)) return;
             if (Locate(configPath, null) != null)
-                EditorUtility.DisplayDialog(Title, $"Saved in {configPath}.\n\nLogixPlan → Robotic Toolbox → Open " +
+                EditorUtility.DisplayDialog(Title, $"Saved in {configPath}.\n\nLogixPlan → Open " +
                                                    "Robotic Toolbox starts it from now on.", "OK");
         }
 
@@ -104,7 +129,7 @@ namespace RobotMarket.RemoteControl.Editor
             catch (System.Exception e)
             {
                 EditorUtility.DisplayDialog(Title, $"Could not start the Robotic Toolbox:\n\n{e.Message}\n\n" +
-                    "LogixPlan → Robotic Toolbox → Locate the Robotic Toolbox… sets where it is.", "OK");
+                    "LogixPlan → Advanced → Locate the Robotic Toolbox… sets where it is.", "OK");
                 return;
             }
             Watch(process, command, errorFile);
@@ -139,7 +164,7 @@ namespace RobotMarket.RemoteControl.Editor
                         ? error
                         : $"It gave no reason - its Python may be broken or moved: {command}\n(a venv's Python needs " +
                           "the Python it was made from, named in pyvenv.cfg)") +
-                    "\n\nLogixPlan → Robotic Toolbox → Locate the Robotic Toolbox… sets where it is.", "OK");
+                    "\n\nLogixPlan → Advanced → Locate the Robotic Toolbox… sets where it is.", "OK");
             };
             EditorApplication.update += check;
         }
@@ -148,6 +173,22 @@ namespace RobotMarket.RemoteControl.Editor
         {
             try { if (File.Exists(path)) File.Delete(path); }
             catch { }
+        }
+
+        /// <summary>Robotic Toolbox.app's program (macOS): it starts the Toolbox by itself, without arguments.</summary>
+        static bool IsApp(string program) => Path.GetFileName(program) == "robotic-toolbox";
+
+        /// <summary>The working folder for the Toolbox's Python: the one with the robotic_toolbox package (a checkout:
+        /// …/python, beside .venv), or the install folder (its Python has the package in site-packages). Null: neither.
+        /// </summary>
+        static string ToolboxFolder(string python)
+        {
+            for (string d = Path.GetDirectoryName(python); !string.IsNullOrEmpty(d); d = Path.GetDirectoryName(d))
+            {
+                if (Directory.Exists(Path.Combine(d, "robotic_toolbox"))) return d;
+                if (File.Exists(Path.Combine(d, "release.json")) && Directory.Exists(Path.Combine(d, "python"))) return d;
+            }
+            return null;
         }
 
         // A file dialog for the Toolbox's Python program; written to the "toolbox" section of remote_control.json (the
@@ -161,15 +202,11 @@ namespace RobotMarket.RemoteControl.Editor
             string picked = EditorUtility.OpenFilePanel("Locate the Robotic Toolbox's Python program", startDir, ext);
             if (string.IsNullOrEmpty(picked)) return null;
             picked = Path.GetFullPath(picked);
+            string inApp = Path.Combine(picked, "Contents", "MacOS", "robotic-toolbox");
+            if (File.Exists(inApp)) picked = inApp;             // macOS: Robotic Toolbox.app itself was chosen
 
-            // where the robotic_toolbox package is: the working folder (…\python, beside .venv)
-            string workDir = Path.GetDirectoryName(picked);
-            for (string d = workDir; !string.IsNullOrEmpty(d); d = Path.GetDirectoryName(d))
-            {
-                if (Directory.Exists(Path.Combine(d, "robotic_toolbox"))) { workDir = d; break; }
-                if (Path.GetDirectoryName(d) == d) break;
-            }
-            if (!Directory.Exists(Path.Combine(workDir, "robotic_toolbox")) &&
+            string workDir = ToolboxFolder(picked);
+            if (workDir == null && !IsApp(picked) &&
                 !EditorUtility.DisplayDialog(Title, $"No robotic_toolbox folder was found near\n\n{picked}\n\n" +
                                              "Is it the Toolbox's Python? Use it anyway?", "Use it", "Cancel"))
                 return null;
@@ -177,14 +214,15 @@ namespace RobotMarket.RemoteControl.Editor
             var toolbox = new JObject
             {
                 ["command"] = picked,
-                ["args"] = "-m robotic_toolbox",
-                ["working_dir"] = workDir,
+                ["args"] = IsApp(picked) ? "" : "-m robotic_toolbox",
+                ["working_dir"] = workDir ?? Path.GetDirectoryName(picked),
             };
             try
             {
                 var raw = JObject.Parse(File.ReadAllText(configPath));
-                if (raw["toolbox"] is JObject old && old["args"] != null)
-                    toolbox["args"] = old["args"];              // (arguments of one's own: kept)
+                string own = (raw["toolbox"] as JObject)?["args"]?.Value<string>();
+                if (!IsApp(picked) && !string.IsNullOrWhiteSpace(own))
+                    toolbox["args"] = own;                      // (arguments of one's own: kept. None: the macOS app's)
                 raw["toolbox"] = toolbox;
                 File.Copy(configPath, configPath + ".bak", true);
                 File.WriteAllText(configPath, raw.ToString(Formatting.Indented));

@@ -126,6 +126,9 @@ namespace RobotMarket.RemoteControl.Unity
         public bool showOverlay = true;
         [Tooltip("Overlay starts expanded (joint list, recent messages) or as one summary line; click it or press the toggle key to switch")]
         public bool overlayExpanded = true;
+        [Tooltip("The overlay is collapsed whenever Play starts, whatever the setting above was left at (it takes too much room " +
+                 "of the Game view otherwise), and with several robots the collapsed overlays are one line for all of them")]
+        public bool startCollapsed = true;
         [Tooltip("Key that opens / closes the overlay while the Game view has focus (None = click only)")]
         public KeyCode overlayToggleKey = KeyCode.F1;
         [Tooltip("Overlay text size in pixels at 1080p (scaled up for larger Game view resolutions)")]
@@ -174,6 +177,7 @@ namespace RobotMarket.RemoteControl.Unity
 
         void OnEnable()
         {
+            if (startCollapsed && Application.isPlaying) overlayExpanded = false;
             if (!Overlays.Contains(this)) Overlays.Add(this);
             StartStallRecorders();
             ApplyCommandLine();
@@ -337,6 +341,7 @@ namespace RobotMarket.RemoteControl.Unity
                 root.TeleportRoot(p, q);
                 if (wasImmovable) root.immovable = true;
             };
+            RobotSession.SoftwareVersion = "remote-control-unity/" + LogixPlanVersion.Package;      // the Toolbox's About lists it
             Session.TargetHandler = HandleTarget;
             RemoteControlTarget.AttachNewTargets = attachNewTargets;
             RemoteControlTarget.NewTargetOrientation = clickTargetOrientation;
@@ -515,7 +520,7 @@ namespace RobotMarket.RemoteControl.Unity
             if (now - _lastHitchLog < 30) return;
             Debug.LogWarning($"[RemoteControl] Unity stalled {_hitches}x while the robot moved, up to {_worstHitch:0.0} s " +
                              "without a physics step. If 'focused False' below: the Editor throttles itself when it is not the " +
-                             "focused window - click into Unity, use the Toolbox's View > Keep Unity in front, or a built " +
+                             "focused window - click into Unity, use the Toolbox's View > Keep Toolbox on top, or a built " +
                              "player. Otherwise see Window > Analysis > Profiler. The connection is kept alive.\n" +
                              $"Worst stall: {_worstBreakdown}", this);
             _lastHitchLog = now;
@@ -604,7 +609,9 @@ namespace RobotMarket.RemoteControl.Unity
         /// <summary>op "hold": the hands `hands` (link names) hold the object `name` together - a box pressed between
         /// two hands. `mode` how: "attach" (the object moves rigidly with the first hand; the others press on it, the
         /// Toolbox moves them along) - no contact physics, works for any object with a collider. "friction" (held by
-        /// the hands' contact forces) and "under" (lifted on fingers under its edges) are not built yet.</summary>
+        /// the hands' contact forces) and "under" (lifted on fingers under its edges) are not built yet.
+        /// A first hand without a gripper (a welder's flange, a link without fingers; or a robot without Grasp Attach):
+        /// the object is fixed to that link as it is (SceneAttachment) - it needs no collider then.</summary>
         JObject Hold(Transform t, JObject payload)
         {
             var mode = payload["mode"]?.Value<string>() ?? "attach";
@@ -613,29 +620,319 @@ namespace RobotMarket.RemoteControl.Unity
                 return new JObject { ["ok"] = false, ["message"] = $"hold mode '{mode}' is not built yet (attach is)" };
             if (hands.Count == 0)
                 return new JObject { ["ok"] = false, ["message"] = "hold needs 'hands': the hand links that hold it" };
+            var link = FindLinkOfRobot(hands[0]);
+            if (link == null)
+                return new JObject { ["ok"] = false, ["message"] = $"this robot has no link '{hands[0]}'" };
             var grasp = GetComponent<GraspAttach>();
-            if (grasp == null)
-                return new JObject { ["ok"] = false, ["message"] = "this robot has no Grasp Attach component" };
             var g = t.GetComponent<Graspable>();
-            if (g == null)
+            if (grasp != null && grasp.HasGripper(link.name))
             {
-                if (t.GetComponentInChildren<Collider>(true) == null)
-                    return new JObject { ["ok"] = false, ["message"] = $"'{t.name}' has no collider" };
-                g = t.gameObject.AddComponent<Graspable>();
+                if (g == null)
+                {
+                    if (t.GetComponentInChildren<Collider>(true) == null)
+                        return new JObject { ["ok"] = false, ["message"] = $"'{t.name}' has no collider" };
+                    g = t.gameObject.AddComponent<Graspable>();
+                }
+                t.GetComponent<SceneAttachment>()?.Detach();
+                if (grasp.Attach(link.name, g, pinned: true))
+                    return new JObject { ["ok"] = true, ["path"] = PathOfTransform(t), ["mode"] = mode,
+                                         ["held_by"] = new JArray(hands) };
             }
-            if (!grasp.Attach(hands[0], g, pinned: true))
-                return new JObject { ["ok"] = false, ["message"] = $"no gripper on the hand '{hands[0]}'" };
+            // no gripper on this link: fixed to it as it is
+            if (g != null && grasp != null) grasp.ReleaseObject(g);
+            if (link.IsChildOf(t))
+                return new JObject { ["ok"] = false, ["message"] = $"'{t.name}' is part of the robot's link '{link.name}'" };
+            bool snapped = payload["snap"]?.Type == JTokenType.Boolean && payload["snap"].Value<bool>() && SnapToLink(t, link);
+            var attachment = t.GetComponent<SceneAttachment>() ?? t.gameObject.AddComponent<SceneAttachment>();
+            attachment.Attach(link, transform);
+            Debug.Log($"[RemoteControl] '{PathOfTransform(t)}' fixed to the link '{link.name}' (no gripper there)", t);
             return new JObject { ["ok"] = true, ["path"] = PathOfTransform(t), ["mode"] = mode,
-                                 ["held_by"] = new JArray(hands) };
+                                 ["held_by"] = new JArray(hands), ["fixed_to_link"] = true, ["snapped"] = snapped };
+        }
+
+        /// <summary>The object moved - turned as it is - so that the middle of its top is at the gripper: the cup's face
+        /// (a Suction Cup, its TcpLink frame), else the TcpLink / tool frame below the link, else the link itself. What
+        /// "picking it up" without driving the arm to it means; the carried object then reaches where the arm reaches.</summary>
+        bool SnapToLink(Transform t, Transform link)
+        {
+            Vector3 target;
+            var cup = link.GetComponent<SuctionCup>();
+            if (cup != null)
+                target = cup.Face();
+            else
+            {
+                var tcp = link.GetComponentsInChildren<Transform>(true).FirstOrDefault(
+                    x => x != link && x.name.IndexOf("tcp", System.StringComparison.OrdinalIgnoreCase) >= 0);
+                target = tcp != null ? tcp.position : link.position;
+            }
+            bool any = false;
+            var box = new Bounds();
+            foreach (var r in t.GetComponentsInChildren<Renderer>(false))
+            {
+                if (!any) { box = r.bounds; any = true; }
+                else box.Encapsulate(r.bounds);
+            }
+            if (!any) return false;
+            var top = new Vector3(box.center.x, box.max.y, box.center.z);
+            t.position += target - top;
+            Debug.Log($"[RemoteControl] '{PathOfTransform(t)}' brought to the gripper '{link.name}' before it is fixed to it", t);
+            return true;
         }
 
         /// <summary>op "release": whatever holds the object `name` lets go of it (only of it).</summary>
         JObject ReleaseHeld(Transform t)
         {
+            var fixedTo = t.GetComponent<SceneAttachment>();
+            if (fixedTo != null)
+            {
+                string link = fixedTo.Link != null ? fixedTo.Link.name : "";
+                fixedTo.Detach();
+                Destroy(fixedTo);
+                return new JObject { ["ok"] = true, ["path"] = PathOfTransform(t), ["released"] = true, ["hand"] = link };
+            }
             var g = t.GetComponent<Graspable>();
             var hand = g != null ? GetComponent<GraspAttach>()?.ReleaseObject(g) : null;
             return new JObject { ["ok"] = true, ["path"] = PathOfTransform(t), ["released"] = hand != null,
                                  ["hand"] = hand ?? "" };
+        }
+
+        /// <summary>op "bounds": where a scene object is and how tall - its meshes' (else colliders') world box: the
+        /// centre in the robot's root frame (ROS: x forward, y left, z up, m) and the box's extent along the world's up
+        /// (Unity y) with the height of its bottom: what placing a carried object on another needs. Works on a carried
+        /// object (it has no collider the planner sees). `pose` is the object's own transform in the same frame.</summary>
+        JObject HandleBounds(JObject payload)
+        {
+            var name = payload["name"]?.Value<string>() ?? "";
+            var t = FindSceneObject(name);
+            if (t == null) return new JObject { ["ok"] = false, ["message"] = $"no scene object '{name}'" };
+            bool any = false;
+            var box = new Bounds();
+            foreach (var r in t.GetComponentsInChildren<Renderer>(false))
+            {
+                if (!any) { box = r.bounds; any = true; }
+                else box.Encapsulate(r.bounds);
+            }
+            if (!any)
+                foreach (var c in t.GetComponentsInChildren<Collider>(false))
+                {
+                    if (!any) { box = c.bounds; any = true; }
+                    else box.Encapsulate(c.bounds);
+                }
+            if (!any) return new JObject { ["ok"] = false, ["message"] = $"'{t.name}' has no mesh or collider to measure" };
+            var root = articulationRoot != null ? articulationRoot.transform : transform;
+            var reply = new JObject
+            {
+                ["ok"] = true, ["name"] = t.name, ["path"] = PathOfTransform(t),
+                ["center"] = LocalPose(root, box.center, Quaternion.identity)["position"],
+                ["size"] = new JArray((double)box.size.z, (double)box.size.x, (double)box.size.y),   // ROS-like: x, y, z
+                ["height"] = (double)box.size.y, ["bottom_up"] = (double)box.min.y,
+                ["pose"] = LocalPose(root, t.position, t.rotation),       // the object's own frame: where it is, how it is turned
+                // absolute: the middle of its box in Unity's world, and in the USD / Omniverse scene's frame (Z up, metres:
+                // Unity = (-x, z, -y) of it, the frame the USD import places everything in)
+                ["world"] = new JArray((double)box.center.x, (double)box.center.y, (double)box.center.z),
+                ["scene"] = new JArray((double)-box.center.x, (double)-box.center.z, (double)box.center.y),
+            };
+            PrincipalBox(t, root, reply);
+            return reply;
+        }
+
+        /// <summary>
+        /// The principal axes of an object's vertices (its shape, whatever its own frame): "axes" - three unit vectors, the
+        /// longest direction first, in the robot's root frame (ROS) - "extents" along them and "obb_center", the middle of
+        /// that oriented box. A CAD part's own frame can be anywhere (a roof panel's is the world origin); its shape is
+        /// what says where it is and how it is turned. Left out when it has no mesh.
+        /// </summary>
+        static void PrincipalBox(Transform t, Transform root, JObject reply)
+        {
+            var meshes = new List<(Mesh mesh, Matrix4x4 toWorld)>();
+            foreach (var mf in t.GetComponentsInChildren<MeshFilter>(false))
+            {
+                var r = mf.GetComponent<Renderer>();
+                if (mf.sharedMesh != null && r != null && r.enabled && mf.sharedMesh.vertexCount > 0)
+                    meshes.Add((mf.sharedMesh, mf.transform.localToWorldMatrix));
+            }
+            if (meshes.Count == 0) return;
+            double n = 0, mx = 0, my = 0, mz = 0;
+            foreach (var (mesh, m) in meshes)
+                foreach (var v in mesh.vertices)
+                {
+                    var w = m.MultiplyPoint3x4(v);
+                    n++; mx += w.x; my += w.y; mz += w.z;
+                }
+            if (n < 4) return;
+            mx /= n; my /= n; mz /= n;
+            var cov = new double[3, 3];
+            foreach (var (mesh, m) in meshes)
+                foreach (var v in mesh.vertices)
+                {
+                    var w = m.MultiplyPoint3x4(v);
+                    double dx = w.x - mx, dy = w.y - my, dz = w.z - mz;
+                    cov[0, 0] += dx * dx; cov[0, 1] += dx * dy; cov[0, 2] += dx * dz;
+                    cov[1, 1] += dy * dy; cov[1, 2] += dy * dz; cov[2, 2] += dz * dz;
+                }
+            cov[1, 0] = cov[0, 1]; cov[2, 0] = cov[0, 2]; cov[2, 1] = cov[1, 2];
+            JacobiEigen(cov, out double[] values, out double[,] vectors);
+            var order = new[] { 0, 1, 2 };
+            System.Array.Sort(order, (a, b) => values[b].CompareTo(values[a]));          // the largest spread first
+            var axes = new Vector3[3];
+            for (int k = 0; k < 3; k++)
+                axes[k] = new Vector3((float)vectors[0, order[k]], (float)vectors[1, order[k]], (float)vectors[2, order[k]]).normalized;
+            var lo = new float[] { float.MaxValue, float.MaxValue, float.MaxValue };
+            var hi = new float[] { float.MinValue, float.MinValue, float.MinValue };
+            foreach (var (mesh, m) in meshes)
+                foreach (var v in mesh.vertices)
+                {
+                    var w = m.MultiplyPoint3x4(v);
+                    for (int k = 0; k < 3; k++)
+                    {
+                        float d = Vector3.Dot(w, axes[k]);
+                        if (d < lo[k]) lo[k] = d;
+                        if (d > hi[k]) hi[k] = d;
+                    }
+                }
+            var centre = Vector3.zero;
+            var extents = new JArray();
+            var axesOut = new JArray();
+            for (int k = 0; k < 3; k++)
+            {
+                centre += axes[k] * ((lo[k] + hi[k]) / 2f);
+                extents.Add((double)(hi[k] - lo[k]));
+                var ros = ArticulationDescriber.ToRos(root.InverseTransformDirection(axes[k])).normalized;
+                axesOut.Add(new JArray((double)ros.x, (double)ros.y, (double)ros.z));
+            }
+            reply["axes"] = axesOut;
+            reply["extents"] = extents;
+            reply["obb_center"] = ((JObject)LocalPose(root, centre, Quaternion.identity))["position"];
+            // a sample of the shape in the box's own coordinates (along the axes, from its middle): of the four ways to turn
+            // a box onto another the one whose shape matches is the right one (a roof panel is not the same upside down)
+            int stride = Mathf.Max(1, (int)(n / 2000));
+            var samples = new JArray();
+            long index = 0;
+            foreach (var (mesh, m) in meshes)
+                foreach (var v in mesh.vertices)
+                {
+                    if (index++ % stride != 0) continue;
+                    var d = m.MultiplyPoint3x4(v) - centre;
+                    samples.Add(new JArray(Mathf.Round(Vector3.Dot(d, axes[0]) * 10000f) / 10000.0,
+                                           Mathf.Round(Vector3.Dot(d, axes[1]) * 10000f) / 10000.0,
+                                           Mathf.Round(Vector3.Dot(d, axes[2]) * 10000f) / 10000.0));
+                }
+            reply["samples"] = samples;
+            reply["vertex_count"] = (long)n;                  // equal counts: very likely the same mesh - then samples pair up one to one
+        }
+
+        /// <summary>Eigenvalues and eigenvectors (columns) of a symmetric 3 x 3 matrix, by Jacobi rotations.</summary>
+        static void JacobiEigen(double[,] a, out double[] values, out double[,] vectors)
+        {
+            vectors = new double[,] { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
+            for (int sweep = 0; sweep < 50; sweep++)
+            {
+                double off = System.Math.Abs(a[0, 1]) + System.Math.Abs(a[0, 2]) + System.Math.Abs(a[1, 2]);
+                if (off < 1e-12) break;
+                for (int p = 0; p < 2; p++)
+                    for (int q = p + 1; q < 3; q++)
+                    {
+                        if (System.Math.Abs(a[p, q]) < 1e-18) continue;
+                        double theta = (a[q, q] - a[p, p]) / (2 * a[p, q]);
+                        double t = System.Math.Sign(theta) / (System.Math.Abs(theta) + System.Math.Sqrt(theta * theta + 1));
+                        if (theta == 0) t = 1;
+                        double c = 1 / System.Math.Sqrt(t * t + 1), sn = t * c;
+                        for (int k = 0; k < 3; k++)
+                        {
+                            double akp = a[k, p], akq = a[k, q];
+                            a[k, p] = c * akp - sn * akq;
+                            a[k, q] = sn * akp + c * akq;
+                        }
+                        for (int k = 0; k < 3; k++)
+                        {
+                            double apk = a[p, k], aqk = a[q, k];
+                            a[p, k] = c * apk - sn * aqk;
+                            a[q, k] = sn * apk + c * aqk;
+                        }
+                        for (int k = 0; k < 3; k++)
+                        {
+                            double vkp = vectors[k, p], vkq = vectors[k, q];
+                            vectors[k, p] = c * vkp - sn * vkq;
+                            vectors[k, q] = sn * vkp + c * vkq;
+                        }
+                    }
+            }
+            values = new[] { a[0, 0], a[1, 1], a[2, 2] };
+        }
+
+        /// <summary>op "suction_cup": does the link of this robot (or the scene object) `name` have a Suction Cup
+        /// component - the part that holds objects by suction? `value` true adds one (Play mode: not saved to the
+        /// scene), false removes it; without `value` it only answers: {name, path, suction_cup, link, face}.</summary>
+        JObject HandleSuctionCup(JObject payload)
+        {
+            var name = payload["name"]?.Value<string>() ?? "";
+            var link = FindLinkOfRobot(name);
+            var t = link ?? FindSceneObject(name);
+            if (t == null) return new JObject { ["ok"] = false, ["message"] = $"no link of this robot or scene object '{name}'" };
+            var cup = t.GetComponent<SuctionCup>();
+            var value = payload["value"];
+            if (value != null && value.Type != JTokenType.Null)
+            {
+                bool want = value.Type == JTokenType.Boolean ? value.Value<bool>()
+                          : value.Type == JTokenType.String ? value.Value<string>() is "true" or "on" or "yes"
+                          : value.Value<double>() != 0;
+                if (want && cup == null)
+                {
+                    cup = t.gameObject.AddComponent<SuctionCup>();
+                    Debug.Log($"[RemoteControl] Suction Cup added to '{PathOfTransform(t)}' (Play mode: not saved to the scene)", t);
+                }
+                else if (!want && cup != null)
+                {
+                    cup.Set(false);
+                    Destroy(cup);
+                    cup = null;
+                }
+            }
+            return new JObject
+            {
+                ["ok"] = true, ["name"] = t.name, ["path"] = PathOfTransform(t), ["suction_cup"] = cup != null,
+                ["link"] = link != null, ["face"] = cup != null && cup.faceFrame != null ? cup.faceFrame.name : "",
+            };
+        }
+
+        /// <summary>A Box Collider on `t` around all the meshes below it (an object of the imported building has none).
+        /// False if there is no mesh to fit one to. Play mode: not saved to the scene.</summary>
+        bool AddFittedCollider(Transform t)
+        {
+            bool any = false;
+            var box = new Bounds();
+            foreach (var r in t.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                var mf = r.GetComponent<MeshFilter>();
+                if (mf == null || mf.sharedMesh == null) continue;
+                var lb = mf.sharedMesh.bounds;
+                for (int i = 0; i < 8; i++)
+                {
+                    var corner = lb.center + Vector3.Scale(lb.extents, new Vector3((i & 1) == 0 ? -1 : 1, (i & 2) == 0 ? -1 : 1, (i & 4) == 0 ? -1 : 1));
+                    var local = t.InverseTransformPoint(r.transform.TransformPoint(corner));
+                    if (!any) { box = new Bounds(local, Vector3.zero); any = true; }
+                    else box.Encapsulate(local);
+                }
+            }
+            if (!any) return false;
+            var c = t.gameObject.AddComponent<BoxCollider>();
+            c.center = box.center;
+            c.size = box.size;
+            Debug.Log($"[RemoteControl] '{PathOfTransform(t)}' had no collider: a Box Collider fitted to its meshes " +
+                      "(Play mode: not saved to the scene)", t);
+            return true;
+        }
+
+        /// <summary>A link of this robot by name (case ignored; underscores too: link6 finds link_6).</summary>
+        Transform FindLinkOfRobot(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return null;
+            string Key(string n) => new string(n.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+            var all = GetComponentsInChildren<Transform>(true);
+            var exact = all.FirstOrDefault(x => string.Equals(x.name, name.Trim(), System.StringComparison.OrdinalIgnoreCase));
+            if (exact != null) return exact;
+            var same = all.Where(x => Key(x.name) == Key(name)).ToList();
+            return same.Count == 1 ? same[0] : null;
         }
 
         /// <summary>`scene` requests. op "graspable": the object (by name or path, case ignored) made graspable
@@ -679,6 +976,22 @@ namespace RobotMarket.RemoteControl.Unity
                 case "time_scale":
                     return SetTimeScale(payload["value"]);
             }
+            if (op == "suction_cup") return HandleSuctionCup(payload);
+            if (op == "bounds") return HandleBounds(payload);
+            if (op == "obstacle_meshes")
+            {
+                var wanted = (payload["names"] as JArray)?.Values<string>().ToList() ?? new List<string>();
+                return new JObject { ["ok"] = true, ["obstacles"] = CollisionDescriber.ObstacleMeshes(articulationRoot, wanted) };
+            }
+            if (op == "link_meshes")
+            {
+                var link = payload["link"]?.Value<string>();
+                var found = CollisionDescriber.LinkMeshes(articulationRoot, string.IsNullOrEmpty(link) ? null : link);
+                if (found == null) return new JObject { ["ok"] = false, ["message"] = $"no link '{link}' in this robot" };
+                if (string.IsNullOrEmpty(link)) return new JObject { ["ok"] = true, ["links"] = found };
+                found["ok"] = true;
+                return found;
+            }
             var name = payload["name"]?.Value<string>() ?? "";
             var t = FindSceneObject(name);
             if (t == null) return new JObject { ["ok"] = false, ["message"] = $"no scene object '{name}'" };
@@ -686,7 +999,7 @@ namespace RobotMarket.RemoteControl.Unity
             if (op == "release") return ReleaseHeld(t);
             if (op != "graspable")
                 return new JObject { ["ok"] = false, ["message"] = $"unknown scene op '{op}' (graspable, hold, release, " +
-                                                                    "snapshot, restore, release_all, attach, time_scale)" };
+                                                                    "snapshot, restore, release_all, attach, time_scale, link_meshes, obstacle_meshes)" };
             var g = t.GetComponent<Graspable>();
             bool hasCollider = t.GetComponentInChildren<Collider>(true) != null;
             var value = payload["value"];
@@ -698,8 +1011,13 @@ namespace RobotMarket.RemoteControl.Unity
                 if (want && g == null)
                 {
                     if (!hasCollider)
-                        return new JObject { ["ok"] = false, ["message"] = $"'{t.name}' has no collider - add one " +
-                                                                            "(e.g. a Box Collider) before it can be graspable" };
+                    {
+                        // an object of the imported building has meshes and no collider: one box around them
+                        hasCollider = AddFittedCollider(t);
+                        if (!hasCollider)
+                            return new JObject { ["ok"] = false, ["message"] = $"'{t.name}' has no collider and no mesh to fit one to - " +
+                                                                                "add one (e.g. a Box Collider) before it can be graspable" };
+                    }
                     g = t.gameObject.AddComponent<Graspable>();
                     Debug.Log($"[RemoteControl] '{PathOfTransform(t)}' made graspable (Play mode: not saved to the scene)", t);
                 }
@@ -726,16 +1044,22 @@ namespace RobotMarket.RemoteControl.Unity
         {
             if (string.IsNullOrWhiteSpace(name)) return null;
             var key = name.Trim().Trim('/').ToLowerInvariant();
-            Transform tail = null;
-            int tails = 0;
+            var tails = new List<Transform>();
             foreach (var root in gameObject.scene.GetRootGameObjects())
                 foreach (var t in root.GetComponentsInChildren<Transform>(true))
                 {
                     var path = PathOfTransform(t).ToLowerInvariant();
                     if (path == key) return t;
-                    if (t.name.ToLowerInvariant() == key || path.EndsWith("/" + key)) { tail = t; tails++; }
+                    if (t.name.ToLowerInvariant() == key || path.EndsWith("/" + key)) tails.Add(t);
                 }
-            return tails == 1 ? tail : null;
+            if (tails.Count == 1) return tails[0];
+            // several of that name (welder1 and welder2 both have a spark2): the one on this robot is meant
+            var mine = tails.Where(x => x.IsChildOf(transform)).ToList();
+            if (mine.Count == 1) return mine[0];
+            // an object and its mesh of the same name (a USD Xform "RoofPiece" with a Mesh "RoofPiece" below it, as a
+            // glTF import makes them): the one on top is the object
+            var top = tails.OrderBy(x => PathOfTransform(x).Length).FirstOrDefault();
+            return top != null && tails.All(x => x == top || x.IsChildOf(top)) ? top : null;
         }
 
         /// <summary>The scene's targets with their pose in the scene, in this robot and in its root link
@@ -796,6 +1120,21 @@ namespace RobotMarket.RemoteControl.Unity
                 Destroy(target.gameObject);
                 return null;
             }
+            if (op == "rename")
+            {
+                var newName = p["name"]?.Value<string>()?.Trim();
+                if (string.IsNullOrEmpty(newName)) return "rename needs a 'name'";
+                if (newName.Contains("/")) return "a target's name must not contain '/'";
+                var siblings = target.transform.parent;
+                if (siblings != null)
+                    foreach (Transform s in siblings)
+                        if (s != target.transform && s.name == newName) return $"there is already '{newName}' next to this target";
+                target.gameObject.name = newName;
+#if UNITY_EDITOR
+                if (!Application.isPlaying) UnityEditor.EditorUtility.SetDirty(target.gameObject);
+#endif
+                return null;
+            }
             if (op == "select")
             {
                 foreach (var t in RemoteControlTarget.All) if (t != null) t.SetHighlighted(t == target);
@@ -853,6 +1192,31 @@ namespace RobotMarket.RemoteControl.Unity
             foreach (var go in FindObjectsByType<Transform>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                 if (RemoteControlTarget.PathOf(go) == path) return go;
             return null;
+        }
+
+        /// <summary>Ctrl+Shift+click: the TCP of the arm goes to the clicked point (on an object or a surface) - saved by the
+        /// Toolbox like a dragged TCP. Its rotation is kept. False (and a log line) when no TCP is shown.</summary>
+        public bool SetTcpAt(Vector3 point, string what)
+        {
+            if (_markers != null && _markers.MoveTcpTo(point))
+            {
+                Debug.Log($"[RemoteControl] TCP set on {what} at ({point.x:F3}, {point.y:F3}, {point.z:F3}) - the Toolbox saves it", this);
+                return true;
+            }
+            Debug.LogWarning("[RemoteControl] no TCP is shown to move - turn on 'Show chain and TCP in the viewer' in the Toolbox (Tool & Targets)", this);
+            return false;
+        }
+
+        /// <summary>Ctrl+Shift+click in the Game view: the TCP onto the clicked point.</summary>
+        void SetTcpAtClick(Vector2 guiPosition, Camera cam)
+        {
+            var ray = cam.ScreenPointToRay(new Vector3(guiPosition.x, Screen.height - guiPosition.y, 0));
+            if (!RemoteControlTarget.Pick(ray, out var point, out _, out var hitObject))
+            {
+                Debug.Log("[RemoteControl] Ctrl+Shift+click: nothing there to put the TCP on", this);
+                return;
+            }
+            SetTcpAt(point, hitObject.name);
         }
 
         /// <summary>Ctrl+click: make a target on the clicked object (Game view).</summary>
@@ -988,6 +1352,18 @@ namespace RobotMarket.RemoteControl.Unity
             return new Vector2(x, y);
         }
 
+        /// <summary>Several robots, all collapsed: one line for them all - "[+] 6 robots: loader ●  welder1 ●  welder2 ○" -
+        /// drawn by the first of them. null: this robot draws its own; "": another one draws the line.</summary>
+        string MergedOverlayText()
+        {
+            if (overlayExpanded) return null;
+            var shown = Overlays.Where(r => r != null && r.showOverlay && r.Session != null).ToList();
+            if (shown.Count < 2 || shown.Any(r => r.overlayExpanded)) return null;
+            if (shown[0] != this) return "";
+            return $"[+] {shown.Count} robots   " + string.Join("   ", shown.Select(r =>
+                r.DisplayName + (r.Session.Connected && r.Session.Welcomed ? " ●" : r.Session.Connected ? " ◐" : " ○")));
+        }
+
         void OnGUI()
         {
             if (Session == null) return;
@@ -997,7 +1373,8 @@ namespace RobotMarket.RemoteControl.Unity
             {
                 if (ev.control)
                 {
-                    CreateTargetAt(ev.mousePosition, cam);
+                    if (ev.shift) SetTcpAtClick(ev.mousePosition, cam);
+                    else CreateTargetAt(ev.mousePosition, cam);
                     ev.Use();
                     return;
                 }
@@ -1027,9 +1404,15 @@ namespace RobotMarket.RemoteControl.Unity
                 e.Use();
             }
 
+            var merged = MergedOverlayText();
+            if (merged == "") { _overlaySize = Vector2.zero; return; }        // the first robot draws the line for all
             var ex = Session.Executor;
             var lines = new List<string>();
-            if (!overlayExpanded)
+            if (merged != null)
+            {
+                lines.Add(merged);
+            }
+            else if (!overlayExpanded)
             {
                 lines.Add($"[+] {DisplayName}   {CommName(Session.Transport)}   {StatusText()}   {ex.State}");
             }
@@ -1055,7 +1438,7 @@ namespace RobotMarket.RemoteControl.Unity
                     lines.AddRange(_recent.Reverse().Select(l => "  " + l));
                 }
             }
-            var text = string.Join("\n", lines.Select(l => l.Length > OverlayMaxChars ? l.Substring(0, OverlayMaxChars - 1) + "…" : l));
+            var text = string.Join("\n", lines.Select(l => merged != null || l.Length <= OverlayMaxChars ? l : l.Substring(0, OverlayMaxChars - 1) + "…"));
             // keep the text readable on high-resolution Game views (e.g. QHD / 4K)
             var scale = Mathf.Max(1f, Screen.height / 1080f);
             var saved = GUI.matrix;
@@ -1063,7 +1446,10 @@ namespace RobotMarket.RemoteControl.Unity
             var size = _style.CalcSize(new GUIContent(text));
             _overlaySize = new Vector2(size.x + 12, size.y + 8);
             if (GUI.Button(new Rect(OverlayPosition(Screen.height / scale), _overlaySize), text, _style))   // click anywhere on it to open / close
-                overlayExpanded = !overlayExpanded;
+            {
+                if (merged != null) foreach (var r in Overlays) r.overlayExpanded = true;                      // the one line: open all
+                else overlayExpanded = !overlayExpanded;
+            }
             GUI.matrix = saved;
         }
     }

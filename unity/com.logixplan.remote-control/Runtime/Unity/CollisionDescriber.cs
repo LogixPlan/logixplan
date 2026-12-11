@@ -127,6 +127,99 @@ namespace RobotMarket.RemoteControl.Unity
             return pts;
         }
 
+        const int MaxMeshVertices = 80000;
+
+        /// <summary>The meshes of the robot's links, for a controller that checks collisions on the real surfaces: with `link` null a
+        /// summary {link: {meshes, triangles, source}}; with a link (an articulation body's name) its triangles - the collision
+        /// meshes (MeshColliders), else the visual meshes - in that link's frame, ROS axes: {"link", "source", "vertices": [x, y, z,
+        /// ...] (m, 0.1 mm), "triangles": [i, j, k, ...]}. Null if the link is not found.</summary>
+        public static JObject LinkMeshes(ArticulationBody root, string link)
+        {
+            var summary = new JObject();
+            foreach (var body in root.GetComponentsInChildren<ArticulationBody>(true))
+            {
+                if (link != null && body.name != link) continue;
+                var meshes = new List<(Mesh mesh, Transform t)>();
+                string source = "collider";
+                foreach (var c in body.GetComponentsInChildren<MeshCollider>(true))
+                    if (c.attachedArticulationBody == body && c.enabled && !c.isTrigger && c.sharedMesh != null)
+                        meshes.Add((c.sharedMesh, c.transform));
+                if (meshes.Count == 0)
+                {
+                    source = "visual";
+                    foreach (var mf in body.GetComponentsInChildren<MeshFilter>(true))
+                    {
+                        if (mf.sharedMesh == null || mf.GetComponentInParent<ArticulationBody>() != body) continue;
+                        var r = mf.GetComponent<Renderer>();
+                        if (r != null && r.enabled) meshes.Add((mf.sharedMesh, mf.transform));
+                    }
+                }
+                if (link == null)
+                {
+                    int tris = 0;
+                    foreach (var (m, _) in meshes) tris += (int)(m.GetIndexCount(0) / 3);
+                    summary[body.name] = new JObject { ["meshes"] = meshes.Count, ["triangles"] = tris, ["source"] = source };
+                    continue;
+                }
+                var vertices = new JArray();
+                var triangles = new JArray();
+                int offset = 0;
+                foreach (var (mesh, t) in meshes)
+                {
+                    Vector3[] v;
+                    int[] idx;
+                    try { v = mesh.vertices; idx = mesh.triangles; }          // needs a readable mesh (always in the Editor)
+                    catch (Exception) { continue; }
+                    if (v == null || idx == null || offset + v.Length > MaxMeshVertices) continue;
+                    foreach (var p in v)
+                    {
+                        var q = Rel(body.transform, t.TransformPoint(p));
+                        vertices.Add(R4(q.x)); vertices.Add(R4(q.y)); vertices.Add(R4(q.z));
+                    }
+                    foreach (var i in idx) triangles.Add(i + offset);
+                    offset += v.Length;
+                }
+                return new JObject { ["link"] = body.name, ["source"] = source, ["vertices"] = vertices, ["triangles"] = triangles };
+            }
+            return link == null ? summary : null;
+        }
+
+        static double R4(double x) => Math.Round(x, 4);
+
+        /// <summary>The meshes of scene obstacles (the collision report's obstacles are boxes for a mesh collider), by the names the
+        /// report gives them (the collider's path): {name: [{"vertices": [x, y, z, ...], "triangles": [...]}]} in the robot's root frame,
+        /// ROS axes, for the names that are mesh colliders (the others are the primitives the report already has).</summary>
+        public static JObject ObstacleMeshes(ArticulationBody root, IEnumerable<string> names)
+        {
+            var want = new HashSet<string>(names);
+            var found = new JObject();
+            int budget = MaxMeshVertices * 4;
+            foreach (var c in UnityEngine.Object.FindObjectsByType<MeshCollider>(FindObjectsSortMode.None))
+            {
+                if (budget <= 0) break;
+                if (!c.enabled || c.isTrigger || c.sharedMesh == null || !c.gameObject.activeInHierarchy) continue;
+                var name = PathOf(c.transform);
+                if (!want.Contains(name) || c.GetComponentInParent<ArticulationBody>() == root) continue;
+                Vector3[] v;
+                int[] idx;
+                try { v = c.sharedMesh.vertices; idx = c.sharedMesh.triangles; }
+                catch (Exception) { continue; }
+                if (v == null || idx == null || v.Length > MaxMeshVertices) continue;
+                var vertices = new JArray();
+                foreach (var p in v)
+                {
+                    var q = Rel(root.transform, c.transform.TransformPoint(p));
+                    vertices.Add(R4(q.x)); vertices.Add(R4(q.y)); vertices.Add(R4(q.z));
+                }
+                var triangles = new JArray();
+                foreach (var i in idx) triangles.Add(i);
+                if (!(found[name] is JArray list)) found[name] = list = new JArray();
+                list.Add(new JObject { ["vertices"] = vertices, ["triangles"] = triangles });
+                budget -= v.Length;
+            }
+            return found;
+        }
+
         static string PathOf(Transform t) => t.parent == null ? t.name : PathOf(t.parent) + "/" + t.name;
 
         public static JObject Describe(ArticulationBody root, GraspAttach grasp)
@@ -193,6 +286,21 @@ namespace RobotMarket.RemoteControl.Unity
                 heldList.Add(new JObject { ["hand"] = hand.name, ["name"] = PathOf(cup.Attached), ["by"] = "suction" });
                 var shapes = links[hand.name] as JArray ?? new JArray();
                 foreach (var c in cup.Attached.GetComponentsInChildren<Collider>(true))
+                {
+                    held.Add(c);
+                    if (c.enabled && !c.isTrigger) shapes.Add(Shape(c, hand, true));
+                }
+                links[hand.name] = shapes;
+            }
+
+            // what is fixed to a link of the robot (attach_object: a roof piece on a welder's flange) is carried by it
+            foreach (var att in UnityEngine.Object.FindObjectsByType<SceneAttachment>(FindObjectsSortMode.None))
+            {
+                if (att == null || att.Link == null || !att.Link.IsChildOf(root.transform)) continue;
+                var hand = att.Link;
+                heldList.Add(new JObject { ["hand"] = hand.name, ["name"] = PathOf(att.transform), ["by"] = "attach" });
+                var shapes = links[hand.name] as JArray ?? new JArray();
+                foreach (var c in att.GetComponentsInChildren<Collider>(true))
                 {
                     held.Add(c);
                     if (c.enabled && !c.isTrigger) shapes.Add(Shape(c, hand, true));

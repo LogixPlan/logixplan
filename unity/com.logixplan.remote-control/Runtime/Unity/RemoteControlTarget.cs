@@ -126,12 +126,68 @@ namespace RobotMarket.RemoteControl.Unity
             foreach (var r in FindObjectsByType<Renderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
             {
                 if (!r.enabled || Skip(r.transform) || !r.bounds.IntersectRay(ray, out float d) || d >= best) continue;
+                var n = -ray.direction;
+                if (MeshHit(r, ray, out float exact, out var surface))      // the mesh itself (a part without a collider)
+                {
+                    if (exact >= best) continue;
+                    d = exact;
+                    n = surface;
+                }
+                else if (HasReadableMesh(r)) continue;                      // its mesh is missed: only the box was hit
                 best = d;
                 point = ray.GetPoint(d);
-                normal = -ray.direction;
+                normal = n;
                 hitObject = r.transform;
             }
             return hitObject != null;
+        }
+
+        const int MaxTriangles = 300000;
+
+        static bool HasReadableMesh(Renderer r)
+        {
+            var mf = r.GetComponent<MeshFilter>();
+            if (mf == null || mf.sharedMesh == null || !mf.sharedMesh.isReadable) return false;
+            long indices = 0;
+            for (int i = 0; i < mf.sharedMesh.subMeshCount; i++) indices += mf.sharedMesh.GetIndexCount(i);
+            return indices / 3 <= MaxTriangles;
+        }
+
+        /// <summary>The nearest triangle of a renderer's mesh the ray hits (distance along the ray, world normal) - needs a
+        /// readable mesh; imported parts often have no collider, so the surface under the click comes from the mesh.</summary>
+        static bool MeshHit(Renderer r, Ray ray, out float distance, out Vector3 normal)
+        {
+            distance = float.MaxValue;
+            normal = Vector3.up;
+            if (!HasReadableMesh(r)) return false;
+            var mesh = r.GetComponent<MeshFilter>().sharedMesh;
+            var toLocal = r.transform.worldToLocalMatrix;
+            var o = toLocal.MultiplyPoint3x4(ray.origin);
+            var dir = toLocal.MultiplyVector(ray.direction);                  // not normalised: t is the same along the world ray
+            var v = mesh.vertices;
+            var t = mesh.triangles;
+            bool hit = false;
+            for (int i = 0; i + 2 < t.Length; i += 3)
+            {
+                Vector3 a = v[t[i]], e1 = v[t[i + 1]] - a, e2 = v[t[i + 2]] - a;
+                var p = Vector3.Cross(dir, e2);
+                float det = Vector3.Dot(e1, p);
+                if (Mathf.Abs(det) < 1e-12f) continue;
+                float inv = 1f / det;
+                var s = o - a;
+                float u = Vector3.Dot(s, p) * inv;
+                if (u < 0f || u > 1f) continue;
+                var q = Vector3.Cross(s, e1);
+                float w = Vector3.Dot(dir, q) * inv;
+                if (w < 0f || u + w > 1f) continue;
+                float d = Vector3.Dot(e2, q) * inv;
+                if (d <= 0f || d >= distance) continue;
+                distance = d;
+                normal = r.transform.TransformDirection(Vector3.Cross(e1, e2)).normalized;
+                hit = true;
+            }
+            if (hit && Vector3.Dot(normal, ray.direction) > 0f) normal = -normal;      // facing the viewer
+            return hit;
         }
 
         static bool Skip(Transform t) =>

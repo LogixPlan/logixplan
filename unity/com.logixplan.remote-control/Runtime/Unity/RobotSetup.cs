@@ -1,5 +1,5 @@
 // The Robotic Toolbox setup that travels with a robot asset: its chains, joint groups, poses, tasks and actions, as
-// saved by the Toolbox for the scene the robot was exported from (LogixPlan › Remote Control › Export Robot as
+// saved by the Toolbox for the scene the robot was exported from (LogixPlan › Export Robot as
 // Asset… writes it). The robot sends it with its description; when the Toolbox has nothing saved yet for this robot
 // in the new project / scene, it starts from this setup instead of from scratch.
 

@@ -25,6 +25,10 @@ namespace RobotMarket.RemoteControl.Unity
         [Min(0f)] public float reach = 0.01f;
         public bool logSuction = true;
 
+        [Tooltip("The frame at the cup's face (a TcpLink below it, found by name when empty). Empty and none found: the " +
+                 "lowest point of the cup's renderers along its own down axis")]
+        public Transform faceFrame;
+
         public bool On { get; private set; }
         /// <summary>The object held by suction now (null if none).</summary>
         public Transform Attached { get; private set; }
@@ -41,6 +45,14 @@ namespace RobotMarket.RemoteControl.Unity
         /// <summary>The middle of the cup's face: its lowest point along its own down (-up) axis.</summary>
         public Vector3 Face()
         {
+            if (faceFrame == null)
+                foreach (var t in GetComponentsInChildren<Transform>(true))
+                    if (t != transform && t.name.IndexOf("tcp", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        faceFrame = t;
+                        break;
+                    }
+            if (faceFrame != null) return faceFrame.position;
             var rs = GetComponentsInChildren<Renderer>();
             Bounds b;
             if (rs.Length > 0)

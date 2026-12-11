@@ -22,7 +22,7 @@ namespace RobotMarket.RemoteControl.Unity
         [Tooltip("rad/s or m/s; 0 = use the default")] public float maxVelocity;
     }
 
-    public sealed class ArticulationJointDriver : IJointDriver
+    public sealed class ArticulationJointDriver : IJointDriver, ITeleportJointDriver
     {
         sealed class Entry
         {
@@ -170,6 +170,29 @@ namespace RobotMarket.RemoteControl.Unity
                 e.Body.xDrive = drive;
                 e.LastTarget = target;
                 e.WrittenThisStep = true;
+            }
+        }
+
+        /// <summary>
+        /// Puts joints at the given positions (rad / m) now: the articulation's joint positions are set, their
+        /// velocities zeroed and the drives' targets moved there, so the joints stay put. No collision check - the
+        /// robot may end up inside something.
+        /// </summary>
+        public void Teleport(IReadOnlyDictionary<string, double> positions)
+        {
+            foreach (var kv in positions)
+            {
+                if (!_byName.TryGetValue(kv.Key, out var e)) continue;
+                var body = e.Body;
+                body.jointPosition = new ArticulationReducedSpace((float)kv.Value);   // rad (revolute) or m (prismatic)
+                body.jointVelocity = new ArticulationReducedSpace(0f);
+                body.jointForce = new ArticulationReducedSpace(0f);
+                double target = e.Revolute ? kv.Value * 180.0 / Math.PI : kv.Value;
+                var drive = body.xDrive;
+                drive.target = (float)target;
+                drive.targetVelocity = 0f;
+                body.xDrive = drive;
+                e.LastTarget = target;
             }
         }
 

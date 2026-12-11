@@ -388,6 +388,17 @@ namespace RobotMarket.RemoteControl.Unity
             return tcp?.Go.transform.rotation;
         }
 
+        /// <summary>Put the TCP frame shown (style "tcp") at a world point, keeping how it is turned: the user clicked a place
+        /// for the tool's centre. Reported as `edited` like a drag (LateUpdate, once it stops changing). False when no TCP
+        /// is shown ("Show chain and TCP in the viewer" is off).</summary>
+        public bool MoveTcpTo(Vector3 worldPoint)
+        {
+            var tcp = _items.Values.FirstOrDefault(i => i.Kind == "frame" && i.Style == "tcp" && i.Go != null);
+            if (tcp == null) return false;
+            tcp.Go.transform.position = worldPoint;
+            return true;
+        }
+
         public GameObject GameObjectOf(string id) => id != null && _items.TryGetValue(id, out var it) ? it.Go : null;
 
         /// <summary>An item the controller asked to focus (Toolbox "Edit in Unity"); null if none. Clears it.</summary>

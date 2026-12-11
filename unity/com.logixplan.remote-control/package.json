@@ -1,6 +1,6 @@
 {
   "name": "com.logixplan.remote-control",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "displayName": "LogixPlan Remote Control",
   "description": "One package for Unity on Windows, macOS and Linux (Ubuntu). Remote Control Motion Protocol v1 robot client plus the LogixPlan URDF-import and robot-jog tools: receive timed joint goals over WebSocket or MQTT (ROS 2 later), drive ArticulationBody robots, report progress, and honour pause / resume / cancel / stop. Requires the Unity URDF Importer (install it first).",
   "unity": "2021.3",

@@ -59,6 +59,10 @@ namespace RobotMarket.RemoteControl.Unity
 
         public IEnumerable<string> GripperNames => _grippers.Select(g => g.name);
 
+        /// <summary>Is there a gripper (fingers) on the hand link `hand`?</summary>
+        public bool HasGripper(string hand) =>
+            _grippers.Any(x => string.Equals(x.name, hand, System.StringComparison.OrdinalIgnoreCase));
+
         /// <summary>(hand link, object) for every object held now (collision geometry: part of the hand).</summary>
         public IEnumerable<(Transform hand, Graspable obj)> Held =>
             _grippers.Where(g => g.held != null).Select(g => (g.hand, g.held));
